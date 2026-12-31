@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 
 const keywords = (process.env.SEARCH_KEYWORDS || 'pokemon trading card game,pokemon tcg booster,pokemon elite trainer box')
@@ -8,17 +9,28 @@ const filterKeywords = (process.env.FILTER_KEYWORDS || 'booster,elite trainer,et
 
 module.exports = {
   notify: {
-    // Which channels to route notifications through.
-    // Valid values: 'discord', 'email'  (comma-separated)
-    // Each channel also requires its own credentials to be set (see below).
+    // Valid values: 'discord', 'email'
     channels: (process.env.NOTIFY_CHANNELS || 'discord,email')
       .split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
   },
 
   discord: {
-    webhookUrl:          process.env.DISCORD_WEBHOOK_URL          || '',
+    // General/default Discord webhook
+    webhookUrl: process.env.DISCORD_WEBHOOK_URL || '',
+
+    // Receives a copy of all retailer alerts
     communityWebhookUrl: process.env.DISCORD_COMMUNITY_WEBHOOK_URL || '',
-    mention:             process.env.DISCORD_MENTION              || '',
+
+    mention: process.env.DISCORD_MENTION || '',
+
+    // Individual retailer Discord channels
+    webhookTarget: process.env.DISCORD_WEBHOOK_TARGET || '',
+    webhookWalmart: process.env.DISCORD_WEBHOOK_WALMART || '',
+    webhookBestBuy: process.env.DISCORD_WEBHOOK_BESTBUY || '',
+    webhookAmazon: process.env.DISCORD_WEBHOOK_AMAZON || '',
+    webhookGameStop: process.env.DISCORD_WEBHOOK_GAMESTOP || '',
+    webhookBarnesAndNoble: process.env.DISCORD_WEBHOOK_BARNESANDNOBLE || '',
+    webhookPokemonCenter: process.env.DISCORD_WEBHOOK_POKEMONCENTER || '',
   },
 
   email: {
@@ -57,57 +69,47 @@ module.exports = {
       keywords,
     },
     amazon: {
-      enabled:    process.env.AMAZON_ENABLED !== 'false',
-      name:       'Amazon',
-      color:      0xff9900,
-      accessKey:  process.env.AMAZON_ACCESS_KEY  || '',
-      secretKey:  process.env.AMAZON_SECRET_KEY  || '',
+      enabled: process.env.AMAZON_ENABLED !== 'false',
+      name: 'Amazon',
+      color: 0xff9900,
+      accessKey: process.env.AMAZON_ACCESS_KEY || '',
+      secretKey: process.env.AMAZON_SECRET_KEY || '',
       partnerTag: process.env.AMAZON_PARTNER_TAG || '',
-      // true  → include 3rd-party FBA/Prime-eligible sellers
-      // false → only items sold directly by Amazon.com (default; safer for MSRP)
-      fbaOnly:    process.env.AMAZON_FBA_ONLY === 'true',
+      fbaOnly: process.env.AMAZON_FBA_ONLY === 'true',
     },
     gamestop: {
-      // Disabled by default: GameStop uses Cloudflare Enterprise which blocks server-side
-      // HTTP requests (GitHub Actions, VPS, etc.). Enable only if you have a residential
-      // proxy configured or are running monitor.js locally from a home IP.
       enabled: process.env.GAMESTOP_ENABLED === 'true',
-      name:    'GameStop',
-      color:   0xe31837,
+      name: 'GameStop',
+      color: 0xe31837,
       keywords,
     },
     barnesandnoble: {
       enabled: process.env.BN_ENABLED !== 'false',
-      name:    'Barnes & Noble',
-      color:   0x1d6b3d,
+      name: 'Barnes & Noble',
+      color: 0x1d6b3d,
       keywords,
     },
     pokemoncenter: {
-      enabled:         process.env.PC_ENABLED !== 'false',
-      name:            'Pokemon Center',
-      color:           0xff0000,
-      // Session cookie copied from a real browser (required for product scraping;
-      // queue detection works without it). Set PC_COOKIE env var.
-      cookie:          process.env.PC_COOKIE || '',
-      // Comma-separated product URLs to watch for queue redirects.
-      watchUrls:       (process.env.PC_WATCH_URLS || '').split(',').map(u => u.trim()).filter(Boolean),
-      // Queue-it customer IDs to probe (the subdomain before .queue-it.net).
-      queueitIds:      (process.env.PC_QUEUEIT_IDS || 'pokemoncenter,pokemon,tpci').split(',').map(s => s.trim()).filter(Boolean),
-      // When true, Discord queue alert includes @here mention.
+      enabled: process.env.PC_ENABLED !== 'false',
+      name: 'Pokemon Center',
+      color: 0xff0000,
+      cookie: process.env.PC_COOKIE || '',
+      watchUrls: (process.env.PC_WATCH_URLS || '').split(',').map(u => u.trim()).filter(Boolean),
+      queueitIds: (process.env.PC_QUEUEIT_IDS || 'pokemoncenter,pokemon,tpci').split(',').map(s => s.trim()).filter(Boolean),
       mentionEveryone: process.env.PC_QUEUE_MENTION_EVERYONE === 'true',
     },
   },
 
   reddit: {
-    enabled:    process.env.REDDIT_ENABLED !== 'false',
+    enabled: process.env.REDDIT_ENABLED !== 'false',
     subreddits: (process.env.REDDIT_SUBREDDITS || 'PokemonTCG,PokeInvesting')
       .split(',').map(s => s.trim()).filter(Boolean),
   },
 
   discordListener: {
     enabled: process.env.LISTENER_ENABLED === 'true',
-    port:    parseInt(process.env.LISTENER_PORT || '3001', 10),
-    secret:  process.env.LISTENER_SECRET || '',
+    port: parseInt(process.env.LISTENER_PORT || '3001', 10),
+    secret: process.env.LISTENER_SECRET || '',
   },
 
   filterKeywords,
