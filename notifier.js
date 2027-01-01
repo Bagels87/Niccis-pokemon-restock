@@ -171,6 +171,22 @@ async function notifyCritical(queueEvent) {
   return out;
 }
 
+// ── Costco public feed announcements ─────────────────────────────────────
+
+async function notifyCostcoAlerts(products) {
+  if (!Array.isArray(products) || products.length === 0) {
+    return { sent: 0, failed: 0 };
+  }
+
+  console.log(
+    `[Notifier] Sending ${products.length} Costco feed announcement(s).`
+  );
+
+  // sendDiscordNotification routes retailer: 'costco'
+  // directly to DISCORD_WEBHOOK_COSTCO.
+  return discord.sendDiscordNotification(products);
+}
+
 // ── Test products ─────────────────────────────────────────────────────────────
 
 const TEST_PRODUCTS = [
@@ -302,4 +318,9 @@ if (require.main === module) {
   console.log('');
 }
 
-module.exports = { notify, notifyCritical, test };
+module.exports = {
+  notify,
+  notifyCritical,
+  notifyCostcoAlerts,
+  test,
+};
