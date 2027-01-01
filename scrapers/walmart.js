@@ -227,6 +227,29 @@ function getPickupStatus(item) {
   return null;
 }
 
+
+function getProductImage(item) {
+  const candidates = [
+    item.imageInfo?.thumbnailUrl,
+    item.imageInfo?.allImages?.[0]?.url,
+    item.imageInfo?.allImages?.[0],
+    item.image,
+    item.thumbnailUrl,
+  ];
+
+  const image = candidates.find(value =>
+    typeof value === 'string' && value.trim().length > 0
+  );
+
+  if (!image) return null;
+
+  if (image.startsWith('//')) return `https:${image}`;
+  if (image.startsWith('http://')) return image.replace('http://', 'https://');
+
+  return image;
+}
+
+
 function normalizeItem(item) {
   const stockStatus  = getStockStatus(item);
   const { price, priceNumeric, regularPrice } = buildPrice(item);
@@ -244,6 +267,7 @@ function normalizeItem(item) {
     url:            buildUrl(item),
     inStock:        stockStatus === 'in_stock',
     stockStatus,    // 'in_stock' | 'out_of_stock' | 'pre_order'
+    image:          getProductImage(item),
     pickupStatus:   getPickupStatus(item),  // 'in_stock' | 'out_of_stock' | null
     releaseDate:    preorder.streetDate ?? preorder.releaseDate ?? null,
   };
