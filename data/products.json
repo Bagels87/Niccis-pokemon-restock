@@ -1,7 +1,62 @@
 {
   "version": 2,
-  "lastSaved": "2027-01-01T05:31:14.361Z",
-  "target": {},
+  "lastSaved": "2027-01-01T20:54:09.896Z",
+  "target": {
+    "target-95120841": {
+      "id": "target-95120841",
+      "retailer": "target",
+      "tcin": "95120841",
+      "name": "Pokémon Trading Card Game: Mega Evolution Ascended Heroes Portfolio",
+      "brand": "Ultra PRO",
+      "price": "$15.99",
+      "priceNumeric": 15.99,
+      "regularPrice": null,
+      "url": "https://www.target.com/p/pok-233-mon-trading-card-game-mega-evolution-ascended-heroes-portfolio/-/A-95120841",
+      "inStock": true,
+      "stockStatus": "in_stock",
+      "inStoreStatus": null,
+      "releaseDate": null,
+      "firstSeen": "2027-01-01T20:54:09.895Z",
+      "lastSeen": "2027-01-01T20:54:09.895Z",
+      "lastStockStatus": "in_stock"
+    },
+    "target-1012273139": {
+      "id": "target-1012273139",
+      "retailer": "target",
+      "tcin": "1012273139",
+      "name": "Ultra Pro Pokémon Trading Card Game: Neon Mewtwo 9-Pocket Portfolio",
+      "brand": "Ultra PRO",
+      "price": "$15.99",
+      "priceNumeric": 15.99,
+      "regularPrice": null,
+      "url": "https://www.target.com/p/ultra-pro-pok-233-mon-trading-card-game-neon-mewtwo-9-pocket-portfolio/-/A-1012273139",
+      "inStock": true,
+      "stockStatus": "in_stock",
+      "inStoreStatus": null,
+      "releaseDate": null,
+      "firstSeen": "2027-01-01T20:54:09.895Z",
+      "lastSeen": "2027-01-01T20:54:09.895Z",
+      "lastStockStatus": "in_stock"
+    },
+    "target-1010824734": {
+      "id": "target-1010824734",
+      "retailer": "target",
+      "tcin": "1010824734",
+      "name": "Ultra Pro Pokemon Trading Card Game: Mega Charizard Y 9-Pocket Portfolio",
+      "brand": "Ultra PRO",
+      "price": "$15.99",
+      "priceNumeric": 15.99,
+      "regularPrice": null,
+      "url": "https://www.target.com/p/ultra-pro-pokemon-trading-card-game-mega-charizard-y-9-pocket-portfolio/-/A-1010824734",
+      "inStock": false,
+      "stockStatus": "out_of_stock",
+      "inStoreStatus": null,
+      "releaseDate": null,
+      "firstSeen": "2027-01-01T20:54:09.895Z",
+      "lastSeen": "2027-01-01T20:54:09.895Z",
+      "lastStockStatus": "out_of_stock"
+    }
+  },
   "walmart": {
     "walmart-20768900374": {
       "id": "walmart-20768900374",
@@ -19,7 +74,7 @@
       "pickupStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T05:24:06.988Z",
-      "lastSeen": "2027-01-01T05:31:14.360Z",
+      "lastSeen": "2027-01-01T20:54:09.895Z",
       "lastStockStatus": "in_stock"
     },
     "walmart-20895014480": {
@@ -38,7 +93,7 @@
       "pickupStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T05:24:06.988Z",
-      "lastSeen": "2027-01-01T05:31:14.360Z",
+      "lastSeen": "2027-01-01T20:54:09.895Z",
       "lastStockStatus": "in_stock"
     },
     "walmart-20630770526": {
@@ -57,7 +112,7 @@
       "pickupStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T05:24:06.988Z",
-      "lastSeen": "2027-01-01T05:31:14.360Z",
+      "lastSeen": "2027-01-01T20:54:09.895Z",
       "lastStockStatus": "in_stock"
     }
   },
