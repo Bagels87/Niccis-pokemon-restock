@@ -40,8 +40,6 @@ const RETAILER_NAMES = {
   reddit: 'Reddit',
 };
 
-// Convert relative retailer URLs into valid absolute URLs.
-// Discord embed URLs must be valid HTTP or HTTPS URLs.
 function normalizeProductUrl(url, retailer) {
   if (!url || typeof url !== 'string') return undefined;
 
@@ -76,6 +74,17 @@ function safeString(value, fallback = 'N/A') {
   return String(value);
 }
 
+// Prevent prices such as "$37.99" from displaying as "$$37.99".
+function formatPrice(value) {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+
+  const cleaned = String(value).trim().replace(/^\$\s*/, '');
+
+  return cleaned ? `$${cleaned}` : null;
+}
+
 function getRetailerWebhook(retailer) {
   const discord = config.discord || {};
 
@@ -102,8 +111,8 @@ function buildMsrpField(product) {
     return null;
   }
 
-  const price = Number(product.price);
-  const msrp = Number(product.msrp);
+  const price = Number(String(product.price ?? '').replace(/[$,]/g, ''));
+  const msrp = Number(String(product.msrp).replace(/[$,]/g, ''));
 
   if (!Number.isFinite(msrp) || msrp <= 0) {
     return null;
@@ -134,11 +143,12 @@ function buildEmbed(product, retailer) {
   const icon = ICONS[retailer] || '🃏';
 
   const fields = [];
+  const formattedPrice = formatPrice(product.price);
 
-  if (product.price !== undefined && product.price !== null) {
+  if (formattedPrice) {
     fields.push({
       name: 'Price',
-      value: `$${safeString(product.price)}`,
+      value: formattedPrice,
       inline: true,
     });
   }
@@ -178,10 +188,7 @@ function buildEmbed(product, retailer) {
 
     color: COLORS[retailer] || COLORS.community,
 
-    url: normalizeProductUrl(
-      product.url,
-      retailer
-    ),
+    url: normalizeProductUrl(product.url, retailer),
 
     fields: fields.slice(0, 25),
 
@@ -286,9 +293,7 @@ async function sendToWebhook(url, products, retailer) {
       buildEmbed(product, retailer)
     );
 
-    const success = await postWebhook(url, {
-      embeds,
-    });
+    const success = await postWebhook(url, { embeds });
 
     if (success) {
       sent += batch.length;
@@ -335,10 +340,7 @@ async function sendDiscordNotification(products) {
     const webhook = getRetailerWebhook(retailer);
 
     if (!webhook) {
-      console.warn(
-        `[Discord] No webhook configured for ${retailer}.`
-      );
-
+      console.warn(`[Discord] No webhook configured for ${retailer}.`);
       totalFailed += retailerProducts.length;
       continue;
     }
@@ -356,8 +358,7 @@ async function sendDiscordNotification(products) {
     totalSent += result.sent;
     totalFailed += result.failed;
 
-    // Also copy retailer alerts to the general community channel.
-    // Avoid sending twice if both webhook settings point to the same URL.
+    // Copy retailer alerts to the community channel.
     const communityWebhook = discord.communityWebhookUrl;
 
     if (communityWebhook && communityWebhook !== webhook) {
@@ -367,8 +368,6 @@ async function sendDiscordNotification(products) {
         'community'
       );
 
-      // Community copies do not count as additional product deliveries
-      // in the main sent/failed totals.
       if (communityResult.failed > 0) {
         console.warn(
           `[Discord] ${communityResult.failed} community copy/copies failed.`
@@ -438,7 +437,6 @@ async function sendQueueAlert(event) {
     embeds: [embed],
   });
 
-  // Copy queue alert to community channel if it is a separate destination.
   if (
     success &&
     discord.communityWebhookUrl &&
