@@ -179,10 +179,8 @@ function compareAndUpdate(retailer, currentProducts, state) {
     } else {
       // ── Branch: KNOWN product ─────────────────────────────────────────────
       const prevStatus = existing.lastStockStatus ?? (existing.inStock ? 'in_stock' : 'out_of_stock');
-      const currStatus = product.stockStatus === 'unknown'
-        ? 'unknown'
-        : (product.stockStatus ?? (product.inStock ? 'in_stock' : 'out_of_stock'));
-
+      const currStatus = product.stockStatus ?? (product.inStock ? 'in_stock' : 'out_of_stock');
+      
       // Update the stored record
       retailerState[id] = buildRecord(product, existing.firstSeen, now);
 
@@ -273,10 +271,7 @@ function buildRecord(product, firstSeen, lastSeen) {
     ...product,
     firstSeen,
     lastSeen,
-    lastStockStatus: product.stockStatus === 'unknown'
-      ? 'unknown'
-      : (product.stockStatus ?? (product.inStock ? 'in_stock' : 'out_of_stock')),
-  };
+    lastStockStatus: product.stockStatus ?? (product.inStock ? 'in_stock' : 'out_of_stock'),
 }
 
 // ── Utility ───────────────────────────────────────────────────────────────────
