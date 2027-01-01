@@ -91,23 +91,28 @@ function getNumericPrice(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+
 function getMsrpComparison(product) {
-  if (
-    !product ||
-    product.msrp === undefined ||
-    product.msrp === null
-  ) {
+  if (!product || !product.msrp) {
     return null;
   }
 
   const price = getNumericPrice(product.price);
-  const msrp = getNumericPrice(product.msrp);
+
+  // MSRP is an object returned by findMsrp().
+  const msrpValue =
+    typeof product.msrp === 'object'
+      ? product.msrp.msrp
+      : product.msrp;
+
+  const msrp = getNumericPrice(msrpValue);
 
   if (msrp === null || msrp <= 0 || price === null) {
     return null;
   }
 
   const difference = Math.abs(price - msrp);
+  const percent = (difference / msrp) * 100;
 
   if (difference < 0.005) {
     return {
@@ -119,11 +124,18 @@ function getMsrpComparison(product) {
 
   if (price > msrp) {
     return {
-      text: `🔴 $${difference.toFixed(2)} over MSRP`,
+      text: `🔴 $${difference.toFixed(2)} over MSRP (+${percent.toFixed(0)}%)`,
       msrp,
       difference,
     };
   }
+
+  return {
+    text: `🟢 $${difference.toFixed(2)} under MSRP (-${percent.toFixed(0)}%)`,
+    msrp,
+    difference,
+  };
+}
 
   return {
     text: `🟢 $${difference.toFixed(2)} under MSRP`,
@@ -132,12 +144,9 @@ function getMsrpComparison(product) {
   };
 }
 
+
 function buildMsrpField(product) {
-  if (
-    !product ||
-    product.msrp === undefined ||
-    product.msrp === null
-  ) {
+  if (!product || product.msrp === undefined || product.msrp === null) {
     return {
       name: 'MSRP',
       value: '❔ Unknown — no catalog match',
@@ -145,7 +154,13 @@ function buildMsrpField(product) {
     };
   }
 
-  const msrp = Number(String(product.msrp).replace(/[$,]/g, ''));
+  // Support both the new MSRP object and older numeric MSRP values.
+  const msrpValue =
+    typeof product.msrp === 'object'
+      ? product.msrp.msrp
+      : product.msrp;
+
+  const msrp = Number(String(msrpValue ?? '').replace(/[$,]/g, ''));
 
   if (!Number.isFinite(msrp) || msrp <= 0) {
     return {
@@ -166,9 +181,13 @@ function buildMsrpField(product) {
   } else if (Math.abs(price - msrp) < 0.005) {
     comparison = '\n🟡 At MSRP';
   } else if (price > msrp) {
-    comparison = `\n🔴 $${(price - msrp).toFixed(2)} over MSRP`;
+    const difference = price - msrp;
+    const percent = (difference / msrp) * 100;
+    comparison = `\n🔴 $${difference.toFixed(2)} over MSRP (+${percent.toFixed(0)}%)`;
   } else {
-    comparison = `\n🟢 $${(msrp - price).toFixed(2)} under MSRP`;
+    const difference = msrp - price;
+    const percent = (difference / msrp) * 100;
+    comparison = `\n🟢 $${difference.toFixed(2)} under MSRP (-${percent.toFixed(0)}%)`;
   }
 
   return {
@@ -177,7 +196,6 @@ function buildMsrpField(product) {
     inline: true,
   };
 }
-
 
 
 function buildEmbed(product, retailer) {
