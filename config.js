@@ -67,6 +67,10 @@ module.exports = {
       name: 'Costco',
       color: 0x005DAA,
       keywords,
+      productUrls: (process.env.COSTCO_PRODUCT_URLS || '')
+        .split(',')
+        .map(u => u.trim())
+        .filter(Boolean),
     },
     bestbuy: {
       enabled: process.env.BESTBUY_ENABLED !== 'false',
