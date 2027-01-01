@@ -1,156 +1,129 @@
 
 /**
- * Costco automatic Pokémon TCG product discovery.
+ * Costco Pokémon product discovery.
  *
- * Uses Costco's publicly listed product sitemap.
- * Does not access product pages, use undocumented APIs,
- * log in, or bypass bot protection.
- *
- * Sitemap discovery does NOT provide live stock or pricing.
+ * Uses Costco's public sitemap to discover product URLs.
+ * Does not bypass bot protection or assume stock availability.
  */
 
 const axios = require('axios');
 const cheerio = require('cheerio');
 const config = require('../config');
 
-const SITEMAP_INDEX =
-  'https://www.costco.com/sitemap_lw_index.xml';
-
+const SITEMAP_URL = 'https://www.costco.com/sitemap_lw_index.xml';
 const BASE_URL = 'https://www.costco.com';
-const DELAY_MS = 1500;
+const DELAY_MS = 2000;
 
-const POKEMON_PATTERN = /pokemon/i;
-
-const TCG_PATTERN =
-  /tcg|trading[-\s]card|card[-\s]game|booster|elite[-\s]trainer|trainer[-\s]box|collection|pokemon[-\s]cards/i;
+const POKEMON_PATTERN =
+  /pokemon|pok[eé]mon|trading.card|booster.pack|elite.trainer/i;
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function getHeaders() {
-  return {
-    ...config.requestHeaders,
-    Accept: 'application/xml,text/xml;q=0.9,*/*;q=0.8',
-  };
-}
-
-async function fetchXml(url) {
+async function getPage(url) {
   const response = await axios.get(url, {
-    headers: getHeaders(),
+    headers: config.requestHeaders,
     timeout: 20000,
-    maxRedirects: 3,
-    responseType: 'text',
+    maxRedirects: 5,
   });
 
-  if (
-    response.status !== 200 ||
-    typeof response.data !== 'string' ||
-    !response.data.trim()
-  ) {
-    throw new Error(`Unexpected sitemap response: HTTP ${response.status}`);
+  if (typeof response.data !== 'string') {
+    throw new Error('Unexpected non-text response.');
   }
 
-  if (/captcha|access denied|robot check/i.test(response.data)) {
-    throw new Error('Costco blocked access to its sitemap.');
+  if (/captcha|access denied|kasada|robot check/i.test(response.data)) {
+    throw new Error('Costco returned a bot-protection page.');
   }
 
   return response.data;
 }
 
-function extractLocations(xml) {
+async function discoverProductUrls() {
+  console.log('[Costco] Checking public product sitemap.');
+
+  const xml = await getPage(SITEMAP_URL);
   const $ = cheerio.load(xml, { xmlMode: true });
-  const locations = [];
+
+  const urls = new Set();
 
   $('loc').each((_, element) => {
-    const value = $(element).text().trim();
+    const url = $(element).text().trim();
 
-    if (value) {
-      locations.push(value);
+    if (
+      url.startsWith(BASE_URL + '/') &&
+      /\.html(?:\?|$)/i.test(url)
+    ) {
+      urls.add(url);
     }
   });
 
-  return locations;
+  console.log(`[Costco] Sitemap returned ${urls.size} product URLs.`);
+  return [...urls];
 }
 
-function getProductDetails(url) {
-  let parsed;
+function extractProduct(html, url) {
+  const $ = cheerio.load(html);
+  let product = null;
 
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
+  $('script[type="application/ld+json"]').each((_, element) => {
+    try {
+      const data = JSON.parse($(element).html());
+      const candidates = Array.isArray(data)
+        ? data
+        : data['@graph']
+          ? data['@graph']
+          : [data];
 
-  if (
-    parsed.hostname !== 'www.costco.com' &&
-    parsed.hostname !== 'costco.com'
-  ) {
-    return null;
-  }
+      for (const item of candidates) {
+        const type = item['@type'];
 
-  const path = parsed.pathname;
-  const segments = path.split('/').filter(Boolean);
-
-  if (!segments.length) return null;
-
-  let slug = '';
-  let itemNumber = null;
-
-  // Older Costco product URL format:
-  // product-name.product.123456.html
-  const oldFormat = path.match(/([^/]+)\.product\.(\d+)\.html$/i);
-
-  if (oldFormat) {
-    slug = oldFormat[1];
-    itemNumber = oldFormat[2];
-  } else {
-    // Newer Costco URL format:
-    // /p/-/product-name/123456
-    const lastSegment = segments[segments.length - 1];
-
-    if (/^\d+$/.test(lastSegment)) {
-      itemNumber = lastSegment;
-      slug = segments[segments.length - 2] || '';
+        if (
+          type === 'Product' ||
+          (Array.isArray(type) && type.includes('Product'))
+        ) {
+          product = item;
+          break;
+        }
+      }
+    } catch {
+      // Ignore malformed structured data.
     }
-  }
+  });
 
-  if (!slug) return null;
+  if (!product) return null;
 
-  let name;
+  const offers = Array.isArray(product.offers)
+    ? product.offers[0]
+    : product.offers;
 
-  try {
-    name = decodeURIComponent(slug);
-  } catch {
-    name = slug;
-  }
+  const rawPrice = offers?.price ?? offers?.lowPrice;
+  const parsedPrice = Number(rawPrice);
 
-  name = name
-    .replace(/[-_]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const priceNumeric =
+    Number.isFinite(parsedPrice) && parsedPrice > 0
+      ? parsedPrice
+      : null;
 
-  if (
-    !POKEMON_PATTERN.test(name) ||
-    !TCG_PATTERN.test(name)
-  ) {
-    return null;
-  }
+  const image = Array.isArray(product.image)
+    ? product.image[0]
+    : product.image || null;
 
   return {
-    id: `costco-${itemNumber || slug.toLowerCase()}`,
+    id: `costco-${product.sku || product.productID || url.split('/').pop()}`,
     retailer: 'costco',
-    itemNumber,
-    name,
-    brand: 'Pokemon',
-    price: 'N/A',
-    priceNumeric: null,
+    itemNumber: product.sku || product.productID || null,
+    name: product.name || '',
+    brand: product.brand?.name || product.brand || null,
+    price: priceNumeric !== null
+      ? `$${priceNumeric.toFixed(2)}`
+      : 'N/A',
+    priceNumeric,
     regularPrice: null,
-    url: url,
+    url,
     inStock: false,
     stockStatus: 'unknown',
-    image: null,
-    discoverySource: 'costco-product-sitemap',
+    image,
   };
 }
 
@@ -162,78 +135,53 @@ async function scrapeCostco() {
     return [];
   }
 
-  console.log('[Costco] Starting automatic product discovery.');
-  console.log('[Costco] Reading Costco product sitemap index.');
+  const urls = await discoverProductUrls();
 
-  const indexXml = await fetchXml(SITEMAP_INDEX);
-  const sitemapUrls = extractLocations(indexXml);
-
-  // Only use product sitemap files, not category or image sitemaps.
-  const productSitemaps = sitemapUrls.filter(url =>
-    /sitemap_lw_p(?:_|\.xml)/i.test(url)
+  const candidates = urls.filter(url =>
+    POKEMON_PATTERN.test(decodeURIComponent(url))
   );
-
-  if (!productSitemaps.length) {
-    throw new Error(
-      'No product sitemaps were listed in Costco sitemap index.'
-    );
-  }
 
   console.log(
-    `[Costco] Found ${productSitemaps.length} product sitemap(s).`
+    `[Costco] Found ${candidates.length} Pokémon-related sitemap URLs.`
   );
 
-  const productsById = new Map();
-
-  for (let i = 0; i < productSitemaps.length; i++) {
-    const sitemapUrl = productSitemaps[i];
-
-    console.log(
-      `[Costco] Reading product sitemap ${i + 1}/${productSitemaps.length}.`
+  if (!candidates.length) {
+    throw new Error(
+      'No Pokémon-related products found in Costco sitemap.'
     );
-
-    const xml = await fetchXml(sitemapUrl);
-    const productUrls = extractLocations(xml);
-
-    for (const url of productUrls) {
-      const product = getProductDetails(url);
-
-      if (product) {
-        productsById.set(product.id, product);
-      }
-    }
-
-    if (i < productSitemaps.length - 1) {
-      await sleep(DELAY_MS);
-    }
   }
 
-  const products = Array.from(productsById.values());
+  const products = [];
+
+  for (const url of candidates) {
+    try {
+      const html = await getPage(url);
+      const product = extractProduct(html, url);
+
+      if (product && POKEMON_PATTERN.test(product.name)) {
+        products.push(product);
+        console.log(`[Costco] Found: ${product.name}`);
+      }
+    } catch (error) {
+      console.warn(`[Costco] Could not read product: ${error.message}`);
+    }
+
+    await sleep(DELAY_MS);
+  }
 
   if (!products.length) {
     throw new Error(
-      'No Pokémon TCG products found in Costco product sitemaps. ' +
-      'No product data was saved.'
+      'No Pokémon product metadata could be extracted.'
     );
   }
 
-  console.log(
-    `[Costco] Discovered ${products.length} Pokémon TCG product(s).`
-  );
-
-  for (const product of products) {
-    console.log(`[Costco] Found: ${product.name}`);
-  }
-
-  console.log(
-    '[Costco] Availability and pricing remain unknown from sitemap data.'
-  );
+  console.log(`[Costco] Extracted ${products.length} Pokémon product(s).`);
 
   return products;
 }
 
 module.exports = {
   scrapeCostco,
-  getProductDetails,
-  extractLocations,
+  extractProduct,
+  discoverProductUrls,
 };
