@@ -30,6 +30,7 @@ const config = require('./config');
 const targetScraper   = require('./scrapers/target');
 const walmartScraper  = require('./scrapers/walmart');
 const bestbuyScraper  = require('./scrapers/bestbuy');
+const costcoScraper   = require('./scrapers/costco');
 const amazonScraper   = require('./scrapers/amazon');
 const gamestopScraper = require('./scrapers/gamestop');
 const bnScraper       = require('./scrapers/barnesandnoble');
@@ -77,6 +78,7 @@ function isFirstRun(state) {
 const SCRAPERS = [
   { key: 'target',          name: 'Target',          fn: () => targetScraper.scrapeTarget(),           cfg: () => config.retailers.target          },
   { key: 'walmart',         name: 'Walmart',         fn: () => walmartScraper.scrapeWalmart(),         cfg: () => config.retailers.walmart         },
+  { key: 'costco',          name: 'Costco',          fn: () => costcoScraper.scrapeCostco(),           cfg: () => config.retailers.costco          },
   { key: 'bestbuy',         name: 'Best Buy',        fn: () => bestbuyScraper.scrapeBestBuy(),         cfg: () => config.retailers.bestbuy         },
   { key: 'amazon',          name: 'Amazon',          fn: () => amazonScraper.scrapeAmazon(),           cfg: () => config.retailers.amazon          },
   { key: 'gamestop',        name: 'GameStop',        fn: () => gamestopScraper.scrapeGameStop(),       cfg: () => config.retailers.gamestop        },
