@@ -62,7 +62,7 @@ module.exports = {
       color: 0x0071ce,
       keywords,
     },
-    costco: {
+   costco: {
       enabled: process.env.COSTCO_ENABLED === 'true',
       name: 'Costco',
       color: 0x005DAA,
