@@ -400,8 +400,30 @@ async function run({ isDryRun = false, forceInit = false } = {}) {
     return { initMode: true, newProducts: [], restockedProducts: [] };
   }
 
-  // [4] Compare retailer results against stored state
-  const { allNew, allRestocked, totalSeen } = compareRetailers(scraperResults, state, ++phase, totalPhases);
+// [4] Compare retailer results against stored state
+const { allNew, allRestocked, totalSeen } = compareRetailers(scraperResults, state, ++phase, totalPhases);
+
+// [4a] Attach MSRP information to new and restocked products
+const allFlagged = [...allNew, ...allRestocked];
+
+let msrpMatches = 0;
+
+for (const product of allFlagged) {
+  const match = msrpMod.findMsrp(product.name);
+
+  if (match) {
+    product.msrp = match;
+    msrpMatches++;
+
+    log.info(
+      `[MSRP] ${product.name} → $${match.msrpFormatted} (${Math.round(match.similarity * 100)}% match)`
+    );
+  } else {
+    product.msrp = null;
+  }
+}
+
+log.ok(`[MSRP] Matched ${msrpMatches} of ${allFlagged.length} flagged products`);
 
   // Community alerts (Reddit) bypass state comparison — seen-ID file handles dedup
   const toNotify = [...allNew, ...allRestocked, ...redditAlerts];
