@@ -10,11 +10,6 @@
  *
  * License: CC BY 4.0
  * Attribution: Zardix (zardix.com)
- *
- * Public API:
- *   updateMsrpDatabase(force?)
- *   findMsrp(productName)
- *   loadDatabase()
  */
 
 require('dotenv').config();
@@ -29,19 +24,7 @@ const CSV_URL =
   'https://huggingface.co/datasets/ZardixHQ/sealed-pokemon-tcg-catalog/resolve/main/products.csv';
 
 const DB_MAX_AGE_HOURS = 24;
-const MIN_SIMILARITY = 0.30;
-
-// Product-type synonym groups used by fuzzy matching.
-const PRODUCT_TYPE_GROUPS = [
-  ['elite trainer box', 'etb'],
-  ['booster pack', 'booster bundle', 'booster display', 'booster box'],
-  ['tin', 'collector tin'],
-  ['collection box', 'collection', 'box'],
-  ['blister', 'blister pack'],
-  ['bundle'],
-  ['premium collection'],
-  ['starter deck', 'battle deck', 'theme deck'],
-];
+const MIN_SIMILARITY = 0.65;
 
 // --------------------------------------------------
 // CSV PARSER
@@ -96,9 +79,11 @@ function parseCsv(text) {
     .filter(r => r.some(v => v.trim() !== ''))
     .map(r => {
       const obj = {};
+
       headers.forEach((header, i) => {
         obj[header] = (r[i] || '').trim();
       });
+
       return obj;
     });
 }
@@ -119,9 +104,13 @@ async function downloadCatalog() {
     },
   });
 
-  if (typeof response.data !== 'string' ||
-      !response.data.includes('zardix_id')) {
-    throw new Error('Downloaded catalog does not look like the expected CSV.');
+  if (
+    typeof response.data !== 'string' ||
+    !response.data.includes('zardix_id')
+  ) {
+    throw new Error(
+      'Downloaded catalog does not look like the expected CSV.'
+    );
   }
 
   return parseCsv(response.data);
@@ -134,15 +123,11 @@ function buildDatabase(rows) {
     const name = row.name;
     const price = Number(row.msrp);
 
-    // English products with a verified USD MSRP only.
     if (row.language !== 'English') continue;
     if (row.msrp_currency !== 'USD') continue;
     if (!name || !Number.isFinite(price) || price <= 0) continue;
-
-    // Exclude implausible values and prevent malformed catalog data.
     if (price > 1000) continue;
 
-    // Require a confidence classification.
     if (!['high', 'medium'].includes(row.spec_confidence)) continue;
 
     products.push({
@@ -242,18 +227,67 @@ async function updateMsrpDatabase(force = false) {
 }
 
 // --------------------------------------------------
-// FUZZY MATCHING
+// IMPROVED PRODUCT MATCHING
 // --------------------------------------------------
 
-const NOISE_RE =
-  /\b(pokemon|pokémon|tcg|trading card game|the|a|an|and|or|of|in|with|for|official|game|card|cards)\b/gi;
+// Words that don't help identify a specific product.
+const NOISE_WORDS = new Set([
+  'pokemon',
+  'pokémon',
+  'tcg',
+  'trading',
+  'card',
+  'cards',
+  'game',
+  'the',
+  'a',
+  'an',
+  'and',
+  'or',
+  'of',
+  'in',
+  'with',
+  'for',
+  'official',
+  'english',
+  'new',
+  'sealed',
+  'product',
+]);
+
+// Product-type words are evaluated separately from product names.
+const TYPE_WORDS = new Set([
+  'elite',
+  'trainer',
+  'box',
+  'etb',
+  'booster',
+  'bundle',
+  'display',
+  'pack',
+  'premium',
+  'collection',
+  'tin',
+  'collector',
+  'blister',
+  'starter',
+  'deck',
+  'theme',
+  'battle',
+]);
 
 function normalizeProductName(name) {
-  return name
+  if (!name) return '';
+
+  return String(name)
     .toLowerCase()
-    .replace(/['']/g, "'")
-    .replace(/[^a-z0-9\s&'-]/g, ' ')
-    .replace(NOISE_RE, ' ')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/\betb\b/g, ' elite trainer box ')
+    .replace(/\bsv\b/g, ' scarlet violet ')
+    .replace(/\s+/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -262,12 +296,73 @@ function tokenize(name) {
   return new Set(
     normalizeProductName(name)
       .split(' ')
-      .filter(s => s.length > 1)
+      .filter(word =>
+        word.length > 1 &&
+        !NOISE_WORDS.has(word)
+      )
   );
 }
 
-function jaccardSimilarity(setA, setB) {
-  if (!setA.size && !setB.size) return 1;
+function getProductType(name, catalogType = '') {
+  const text = `${normalizeProductName(name)} ${normalizeProductName(catalogType)}`;
+
+  if (
+    /\belite trainer box\b/.test(text) ||
+    /\betb\b/.test(text)
+  ) {
+    return 'elite-trainer-box';
+  }
+
+  if (/\bbooster bundle\b/.test(text)) {
+    return 'booster-bundle';
+  }
+
+  if (
+    /\bbooster display\b/.test(text) ||
+    /\bbooster box\b/.test(text)
+  ) {
+    return 'booster-box';
+  }
+
+  if (/\bbooster pack\b/.test(text)) {
+    return 'booster-pack';
+  }
+
+  if (/\bpremium collection\b/.test(text)) {
+    return 'premium-collection';
+  }
+
+  if (/\bcollection box\b/.test(text)) {
+    return 'collection-box';
+  }
+
+  if (/\bcollector tin\b/.test(text) || /\btin\b/.test(text)) {
+    return 'tin';
+  }
+
+  if (/\bblister pack\b/.test(text) || /\bblister\b/.test(text)) {
+    return 'blister';
+  }
+
+  if (
+    /\bstarter deck\b/.test(text) ||
+    /\bbattle deck\b/.test(text) ||
+    /\btheme deck\b/.test(text)
+  ) {
+    return 'deck';
+  }
+
+  return null;
+}
+
+function getCoreTokens(name) {
+  return new Set(
+    [...tokenize(name)].filter(word => !TYPE_WORDS.has(word))
+  );
+}
+
+function diceSimilarity(setA, setB) {
+  if (!setA.size && !setB.size) return 0;
 
   let intersection = 0;
 
@@ -275,44 +370,114 @@ function jaccardSimilarity(setA, setB) {
     if (setB.has(token)) intersection++;
   }
 
-  return intersection /
-    (setA.size + setB.size - intersection);
+  return (2 * intersection) / (setA.size + setB.size);
 }
 
-function productTypeBonus(queryNorm, candidateNorm) {
-  for (const group of PRODUCT_TYPE_GROUPS) {
-    const qMatch = group.some(kw => queryNorm.includes(kw));
-    const cMatch = group.some(kw => candidateNorm.includes(kw));
+function calculateSimilarity(queryName, candidateName, candidateType = '') {
+  const queryNorm = normalizeProductName(queryName);
+  const candidateNorm = normalizeProductName(candidateName);
 
-    if (qMatch && cMatch) return 0.2;
-    if (qMatch !== cMatch) return -0.1;
+  if (!queryNorm || !candidateNorm) return 0;
+
+  if (queryNorm === candidateNorm) return 1;
+
+  const queryType = getProductType(queryName);
+  const candidateProductType = getProductType(
+    candidateName,
+    candidateType
+  );
+
+  // Strongly discourage matching different product categories.
+  if (
+    queryType &&
+    candidateProductType &&
+    queryType !== candidateProductType
+  ) {
+    return 0;
   }
 
-  return 0;
+  const queryTokens = tokenize(queryName);
+  const candidateTokens = tokenize(candidateName);
+
+  const coreQuery = getCoreTokens(queryName);
+  const coreCandidate = getCoreTokens(candidateName);
+
+  const fullScore = diceSimilarity(
+    queryTokens,
+    candidateTokens
+  );
+
+  const coreScore = diceSimilarity(
+    coreQuery,
+    coreCandidate
+  );
+
+  // Reward a candidate that contains all the distinctive
+  // words from the shorter product name.
+  let containment = 0;
+
+  if (coreQuery.size && coreCandidate.size) {
+    const smaller =
+      coreQuery.size <= coreCandidate.size
+        ? coreQuery
+        : coreCandidate;
+
+    const larger =
+      coreQuery.size <= coreCandidate.size
+        ? coreCandidate
+        : coreQuery;
+
+    let matches = 0;
+
+    for (const word of smaller) {
+      if (larger.has(word)) matches++;
+    }
+
+    containment = matches / smaller.size;
+  }
+
+  let score =
+    (coreScore * 0.55) +
+    (fullScore * 0.25) +
+    (containment * 0.20);
+
+  // Matching product types increase confidence.
+  if (
+    queryType &&
+    candidateProductType &&
+    queryType === candidateProductType
+  ) {
+    score += 0.08;
+  }
+
+  // Distinctive product-name words should overlap.
+  if (
+    coreQuery.size > 0 &&
+    coreCandidate.size > 0 &&
+    coreScore < 0.25
+  ) {
+    return 0;
+  }
+
+  return Math.min(1, score);
 }
 
-function calculateSimilarity(queryName, candidateName) {
-  const qNorm = normalizeProductName(queryName);
-  const cNorm = normalizeProductName(candidateName);
+// --------------------------------------------------
+// MATCH SEARCH
+// --------------------------------------------------
 
-  if (qNorm === cNorm) return 1;
-
-  const containment =
-    qNorm.includes(cNorm) || cNorm.includes(qNorm)
-      ? 0.15
-      : 0;
-
-  const jaccard = jaccardSimilarity(
-    tokenize(queryName),
-    tokenize(candidateName)
-  );
-
-  const bonus = productTypeBonus(qNorm, cNorm);
-
-  return Math.max(
-    0,
-    Math.min(1, jaccard + bonus + containment)
-  );
+function rankMsrpMatches(productName, products, limit = 5) {
+  return products
+    .map(product => ({
+      product,
+      score: calculateSimilarity(
+        productName,
+        product.name,
+        product.productType
+      ),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 }
 
 function findMsrp(productName, threshold = MIN_SIMILARITY) {
@@ -327,33 +492,26 @@ function findMsrp(productName, threshold = MIN_SIMILARITY) {
     return null;
   }
 
-  let bestScore = -Infinity;
-  let bestProduct = null;
+  const matches = rankMsrpMatches(
+    productName,
+    db.products,
+    1
+  );
 
-  for (const product of db.products) {
-    const score = calculateSimilarity(
-      productName,
-      product.name
-    );
+  const best = matches[0];
 
-    if (score > bestScore) {
-      bestScore = score;
-      bestProduct = product;
-    }
-  }
-
-  if (bestScore < threshold || !bestProduct) {
+  if (!best || best.score < threshold) {
     return null;
   }
 
   return {
-    name: bestProduct.name,
-    msrp: bestProduct.price,
-    msrpFormatted: bestProduct.priceFormatted,
-    url: bestProduct.url || null,
-    similarity: Math.round(bestScore * 1000) / 1000,
-    exact: bestScore === 1,
-    confidence: bestProduct.confidence || null,
+    name: best.product.name,
+    msrp: best.product.price,
+    msrpFormatted: best.product.priceFormatted,
+    url: best.product.url || null,
+    similarity: Math.round(best.score * 1000) / 1000,
+    exact: best.score >= 0.999,
+    confidence: best.product.confidence || null,
   };
 }
 
@@ -380,6 +538,7 @@ if (require.main === module) {
   (async () => {
     try {
       if (lookupName) {
+        const db = loadDatabase();
         const result = findMsrp(lookupName);
 
         if (result) {
@@ -390,7 +549,25 @@ if (require.main === module) {
           console.log(`Match: ${(result.similarity * 100).toFixed(1)}%`);
           console.log(`URL: ${result.url || 'N/A'}`);
         } else {
-          console.log(`No MSRP match found for: ${lookupName}`);
+          console.log(`\nNo accepted MSRP match for: ${lookupName}`);
+          console.log('\nClosest catalog candidates:');
+
+          const closest = rankMsrpMatches(
+            lookupName,
+            db.products || [],
+            5
+          );
+
+          if (!closest.length) {
+            console.log('No catalog products available.');
+          }
+
+          closest.forEach((item, index) => {
+            console.log(
+              `${index + 1}. ${(item.score * 100).toFixed(1)}% | ` +
+              `${item.product.priceFormatted} | ${item.product.name}`
+            );
+          });
         }
 
         return;
