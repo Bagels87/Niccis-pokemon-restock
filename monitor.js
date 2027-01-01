@@ -39,6 +39,7 @@ const redditMonitor   = require('./monitors/reddit');
 const notifierMod     = require('./notifier');
 const msrpMod         = require('./msrpChecker');
 const stateMod        = require('./stateManager');
+const costcoFeedMonitor = require('./monitors/costcoAlerts');
 
 // ── Logging ───────────────────────────────────────────────────────────────────
 
@@ -157,6 +158,81 @@ async function refreshMsrp(phaseNum, totalPhases) {
   } catch (err) {
     log.warn(`Update failed — using stale cache. ${err.message}`);
     return null;
+  }
+}
+
+// ── Costco public alert feed ──────────────────────────────────────────────
+
+async function checkCostcoFeed(isDryRun) {
+  let alerts;
+
+  try {
+    alerts = await costcoFeedMonitor.fetchNewAlerts();
+  } catch (err) {
+    log.warn(`[Costco Feed] Feed check failed — ${err.message}`);
+    return;
+  }
+
+  if (!alerts.length) {
+    log.info('[Costco Feed] No new Costco queue announcements.');
+    return;
+  }
+
+  // Use our existing MSRP database. No Costco page is requested.
+  for (const product of alerts) {
+    const match = msrpMod.findMsrp(product.name);
+
+    if (match) {
+      product.msrp = match;
+
+      log.info(
+        `[Costco Feed MSRP] ${product.name} → ${match.msrpFormatted} ` +
+        `(${Math.round(match.similarity * 100)}% match)`
+      );
+    } else {
+      product.msrp = null;
+      log.info(`[Costco Feed MSRP] No database match for ${product.name}`);
+    }
+
+    if (product.itemNumber) {
+      product.description += `\nCostco item number: ${product.itemNumber}`;
+    }
+
+    product.description += '\nSource: PokeTCGAlerts';
+  }
+
+  log.ok(`[Costco Feed] ${alerts.length} new announcement(s) ready.`);
+
+  for (const product of alerts) {
+    log.item(
+      'COSTCO FEED',
+      `${product.name} ${product.price || 'Price not listed'} ${product.url}`
+    );
+  }
+
+  // Dry runs show what would be sent but do not send or mark as seen.
+  if (isDryRun) {
+    log.info('[Costco Feed] Discord notification suppressed by dry-run mode.');
+    return;
+  }
+
+  try {
+    const result = await notifierMod.notifyCostcoAlerts(alerts);
+
+    if (result.sent === alerts.length && result.failed === 0) {
+      costcoFeedMonitor.markSeen(alerts.map(product => product.id));
+
+      log.ok(
+        `[Costco Feed] ${result.sent} announcement(s) delivered to Costco Discord.`
+      );
+    } else {
+      log.warn(
+        `[Costco Feed] Discord delivery incomplete (${result.sent} sent, ` +
+        `${result.failed} failed). Announcements will be retried.`
+      );
+    }
+  } catch (err) {
+    log.error(`[Costco Feed] Discord notification failed — ${err.message}`);
   }
 }
 
@@ -414,6 +490,9 @@ async function run({ isDryRun = false, forceInit = false } = {}) {
 
   // [2] MSRP database
   await refreshMsrp(++phase, totalPhases);
+
+  // Costco announcements are independent of Costco's product scraper.
+  await checkCostcoFeed(isDryRun);
 
   // [3] Scrape all enabled retailers + Reddit in parallel
   const [scraperResults, redditAlerts] = await Promise.all([
