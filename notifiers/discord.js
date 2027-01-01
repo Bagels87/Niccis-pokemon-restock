@@ -8,7 +8,6 @@ const EMBEDS_PER_MSG = 10;
 const COLORS = {
   target: 0xCC0000,
   walmart: 0x0071CE,
-  costco: 0x005DAA,
   bestbuy: 0x0046BE,
   amazon: 0xFF9900,
   gamestop: 0xE31837,
@@ -21,7 +20,6 @@ const COLORS = {
 const ICONS = {
   target: '🎯',
   walmart: '🛒',
-  costco: '🏬',
   bestbuy: '🔵',
   amazon: '📦',
   gamestop: '🎮',
@@ -34,7 +32,6 @@ const ICONS = {
 const RETAILER_NAMES = {
   target: 'Target',
   walmart: 'Walmart',
-  costco: 'Costco',
   bestbuy: 'Best Buy',
   amazon: 'Amazon',
   gamestop: 'GameStop',
@@ -49,7 +46,6 @@ function normalizeProductUrl(url, retailer) {
   const domains = {
     target: 'https://www.target.com',
     walmart: 'https://www.walmart.com',
-    costco: 'https://www.costco.com',
     bestbuy: 'https://www.bestbuy.com',
     amazon: 'https://www.amazon.com',
     gamestop: 'https://www.gamestop.com',
@@ -248,7 +244,6 @@ function getRetailerWebhook(retailer) {
   const webhookMap = {
     target: discord.webhookTarget,
     walmart: discord.webhookWalmart,
-    costco: discord.webhookCostco,
     bestbuy: discord.webhookBestBuy,
     amazon: discord.webhookAmazon,
     gamestop: discord.webhookGameStop,
