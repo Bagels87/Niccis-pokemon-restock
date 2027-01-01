@@ -29,8 +29,8 @@ const config = require('./config');
 // functions without re-requiring the whole module.
 const targetScraper   = require('./scrapers/target');
 const walmartScraper  = require('./scrapers/walmart');
-const bestbuyScraper  = require('./scrapers/bestbuy');
 const costcoScraper   = require('./scrapers/costco');
+const bestbuyScraper  = require('./scrapers/bestbuy');
 const amazonScraper   = require('./scrapers/amazon');
 const gamestopScraper = require('./scrapers/gamestop');
 const bnScraper       = require('./scrapers/barnesandnoble');
