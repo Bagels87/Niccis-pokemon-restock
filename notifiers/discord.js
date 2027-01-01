@@ -201,19 +201,19 @@ function buildEmbed(product, retailer) {
     },
   };
 
-  if (product.image || product.thumbnail) {
-    const imageUrl = product.image || product.thumbnail;
+if (product.image || product.thumbnail) {
+  const imageUrl = product.image || product.thumbnail;
 
-    try {
-      const parsedImageUrl = new URL(imageUrl);
+  try {
+    const parsedImageUrl = new URL(imageUrl);
 
-      if (['https:', 'http:'].includes(parsedImageUrl.protocol)) {
-        embed.thumbnail = { url: parsedImageUrl.href };
-      }
-    } catch {
-      // Ignore invalid image URLs.
+    if (['https:', 'http:'].includes(parsedImageUrl.protocol)) {
+      embed.image = { url: parsedImageUrl.href };
     }
+  } catch {
+    // Ignore invalid image URLs.
   }
+}
 
   return embed;
 }
