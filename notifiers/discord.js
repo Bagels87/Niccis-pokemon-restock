@@ -74,38 +74,37 @@ function safeString(value, fallback = 'N/A') {
   return String(value);
 }
 
-// Prevent prices such as "$37.99" from displaying as "$$37.99".
 function formatPrice(value) {
   if (value === null || value === undefined || value === '') {
     return null;
   }
 
   const cleaned = String(value).trim().replace(/^\$\s*/, '');
-
   return cleaned ? `$${cleaned}` : null;
 }
 
 function getNumericPrice(value) {
   const number = Number(String(value ?? '').replace(/[$,]/g, ''));
-
   return Number.isFinite(number) ? number : null;
 }
 
-
-function getMsrpComparison(product) {
-  if (!product || !product.msrp) {
+// Extract MSRP from either the new object format or an older numeric value.
+function getMsrpValue(product) {
+  if (!product || product.msrp === undefined || product.msrp === null) {
     return null;
   }
 
-  const price = getNumericPrice(product.price);
-
-  // MSRP is an object returned by findMsrp().
-  const msrpValue =
+  const value =
     typeof product.msrp === 'object'
       ? product.msrp.msrp
       : product.msrp;
 
-  const msrp = getNumericPrice(msrpValue);
+  return getNumericPrice(value);
+}
+
+function getMsrpComparison(product) {
+  const price = getNumericPrice(product?.price);
+  const msrp = getMsrpValue(product);
 
   if (msrp === null || msrp <= 0 || price === null) {
     return null;
@@ -137,16 +136,10 @@ function getMsrpComparison(product) {
   };
 }
 
-  return {
-    text: `🟢 $${difference.toFixed(2)} under MSRP`,
-    msrp,
-    difference,
-  };
-}
-
-
 function buildMsrpField(product) {
-  if (!product || product.msrp === undefined || product.msrp === null) {
+  const msrp = getMsrpValue(product);
+
+  if (msrp === null || msrp <= 0) {
     return {
       name: 'MSRP',
       value: '❔ Unknown — no catalog match',
@@ -154,52 +147,17 @@ function buildMsrpField(product) {
     };
   }
 
-  // Support both the new MSRP object and older numeric MSRP values.
-  const msrpValue =
-    typeof product.msrp === 'object'
-      ? product.msrp.msrp
-      : product.msrp;
-
-  const msrp = Number(String(msrpValue ?? '').replace(/[$,]/g, ''));
-
-  if (!Number.isFinite(msrp) || msrp <= 0) {
-    return {
-      name: 'MSRP',
-      value: '❔ Unknown — invalid MSRP data',
-      inline: true,
-    };
-  }
-
-  const price = Number(
-    String(product.price ?? '').replace(/[$,]/g, '')
-  );
-
-  let comparison = '';
-
-  if (!Number.isFinite(price)) {
-    comparison = '\nPrice unavailable for comparison';
-  } else if (Math.abs(price - msrp) < 0.005) {
-    comparison = '\n🟡 At MSRP';
-  } else if (price > msrp) {
-    const difference = price - msrp;
-    const percent = (difference / msrp) * 100;
-    comparison = `\n🔴 $${difference.toFixed(2)} over MSRP (+${percent.toFixed(0)}%)`;
-  } else {
-    const difference = msrp - price;
-    const percent = (difference / msrp) * 100;
-    comparison = `\n🟢 $${difference.toFixed(2)} under MSRP (-${percent.toFixed(0)}%)`;
-  }
+  const comparison = getMsrpComparison(product);
 
   return {
     name: 'MSRP',
-    value: `$${msrp.toFixed(2)}${comparison}`,
+    value: `$${msrp.toFixed(2)}${comparison ? `\n${comparison.text}` : ''}`,
     inline: true,
   };
 }
 
-
 function buildEmbed(product, retailer) {
-  const isCommunity = retailer === 'reddit';
+  const isCommunity = retailer === 'reddit' || retailer === 'community';
   const retailerName = RETAILER_NAMES[retailer] || retailer || 'Pokémon TCG';
   const icon = ICONS[retailer] || '🃏';
 
@@ -218,11 +176,7 @@ function buildEmbed(product, retailer) {
     });
   }
 
-  const msrpField = buildMsrpField(product);
-
-  if (msrpField) {
-    fields.push(msrpField);
-  }
+  fields.push(buildMsrpField(product));
 
   if (product.releaseDate) {
     fields.push({
@@ -266,7 +220,7 @@ function buildEmbed(product, retailer) {
     },
   };
 
-  // Small product thumbnail (not a large embed image).
+  // Small product thumbnail, not a large embed image.
   if (product.image || product.thumbnail) {
     const imageUrl = product.image || product.thumbnail;
 
@@ -283,7 +237,6 @@ function buildEmbed(product, retailer) {
 
   return embed;
 }
-
 
 function getRetailerWebhook(retailer) {
   const discord = config.discord || {};
@@ -331,10 +284,7 @@ async function postWebhook(url, payload, attempt = 1) {
     );
 
     if (responseData) {
-      console.error(
-        '[Discord] Response:',
-        JSON.stringify(responseData)
-      );
+      console.error('[Discord] Response:', JSON.stringify(responseData));
     }
 
     if (status === 429 && attempt < MAX_RETRIES) {
@@ -348,7 +298,6 @@ async function postWebhook(url, payload, attempt = 1) {
       console.log(`[Discord] Rate limited. Retrying in ${delay}ms.`);
 
       await new Promise(resolve => setTimeout(resolve, delay));
-
       return postWebhook(url, payload, attempt + 1);
     }
 
@@ -358,7 +307,6 @@ async function postWebhook(url, payload, attempt = 1) {
       console.log(`[Discord] Retrying in ${delay}ms.`);
 
       await new Promise(resolve => setTimeout(resolve, delay));
-
       return postWebhook(url, payload, attempt + 1);
     }
 
@@ -377,10 +325,7 @@ async function sendToWebhook(url, products, retailer) {
   for (let i = 0; i < products.length; i += EMBEDS_PER_MSG) {
     const batch = products.slice(i, i + EMBEDS_PER_MSG);
 
-    const embeds = batch.map(product =>
-      buildEmbed(product, retailer)
-    );
-
+    const embeds = batch.map(product => buildEmbed(product, retailer));
     const success = await postWebhook(url, { embeds });
 
     if (success) {
@@ -423,7 +368,7 @@ async function sendDiscordNotification(products) {
   let totalSent = 0;
   let totalFailed = 0;
 
-  // Send retailer alerts to their individual channels.
+  // Send retailer alerts to individual channels.
   for (const [retailer, retailerProducts] of Object.entries(retailerGroups)) {
     const webhook = getRetailerWebhook(retailer);
 
@@ -437,11 +382,7 @@ async function sendDiscordNotification(products) {
       `[Discord] Sending ${retailerProducts.length} product(s) to ${retailer}.`
     );
 
-    const result = await sendToWebhook(
-      webhook,
-      retailerProducts,
-      retailer
-    );
+    const result = await sendToWebhook(webhook, retailerProducts, retailer);
 
     totalSent += result.sent;
     totalFailed += result.failed;
@@ -467,8 +408,7 @@ async function sendDiscordNotification(products) {
   // Send Reddit/community alerts separately.
   if (communityProducts.length > 0) {
     const communityWebhook =
-      discord.communityWebhookUrl ||
-      discord.webhookUrl;
+      discord.communityWebhookUrl || discord.webhookUrl;
 
     if (communityWebhook) {
       const result = await sendToWebhook(
@@ -521,18 +461,14 @@ async function sendQueueAlert(event) {
     },
   };
 
-  const success = await postWebhook(webhook, {
-    embeds: [embed],
-  });
+  const success = await postWebhook(webhook, { embeds: [embed] });
 
   if (
     success &&
     discord.communityWebhookUrl &&
     discord.communityWebhookUrl !== webhook
   ) {
-    await postWebhook(discord.communityWebhookUrl, {
-      embeds: [embed],
-    });
+    await postWebhook(discord.communityWebhookUrl, { embeds: [embed] });
   }
 
   return success;
