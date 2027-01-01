@@ -44,7 +44,6 @@ jobs:
       DISCORD_WEBHOOK_GAMESTOP: ${{ secrets.DISCORD_WEBHOOK_GAMESTOP }}
       DISCORD_WEBHOOK_BARNESANDNOBLE: ${{ secrets.DISCORD_WEBHOOK_BARNESANDNOBLE }}
       DISCORD_WEBHOOK_POKEMONCENTER: ${{ secrets.DISCORD_WEBHOOK_POKEMONCENTER }}
-      DISCORD_WEBHOOK_COSTCO: ${{ secrets.DISCORD_WEBHOOK_COSTCO }}
 
       # Email
       EMAIL_ENABLED: ${{ secrets.EMAIL_ENABLED || 'false' }}
@@ -75,8 +74,6 @@ jobs:
       PC_WATCH_URLS: ${{ vars.PC_WATCH_URLS }}
       PC_QUEUEIT_IDS: ${{ vars.PC_QUEUEIT_IDS }}
       PC_QUEUE_MENTION_EVERYONE: ${{ vars.PC_QUEUE_MENTION_EVERYONE || 'false' }}
-      COSTCO_ENABLED: ${{ vars.COSTCO_ENABLED || 'false' }}
-      COSTCO_PRODUCT_URLS: ${{ vars.COSTCO_PRODUCT_URLS }}
 
       # Community monitors
       REDDIT_ENABLED: ${{ vars.REDDIT_ENABLED || 'true' }}
@@ -136,7 +133,7 @@ jobs:
           git diff -- data/products.json
 
           echo "===== STAGING DATA FILES ====="
-          git add -v data/products.json data/msrp-database.json data/pc-queue-history.json data/reddit-seen.json data/costco-alerts.json
+          git add -v data/products.json data/msrp-database.json data/pc-queue-history.json data/reddit-seen.json
 
           echo "===== AFTER STAGING ====="
           git status --short
