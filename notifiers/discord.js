@@ -136,6 +136,8 @@ function getMsrpComparison(product) {
   };
 }
 
+// MSRP field displays only the catalog MSRP.
+// The comparison is displayed in the Price field.
 function buildMsrpField(product) {
   const msrp = getMsrpValue(product);
 
@@ -147,11 +149,9 @@ function buildMsrpField(product) {
     };
   }
 
-  const comparison = getMsrpComparison(product);
-
   return {
     name: 'MSRP',
-    value: `$${msrp.toFixed(2)}${comparison ? `\n${comparison.text}` : ''}`,
+    value: `$${msrp.toFixed(2)}`,
     inline: true,
   };
 }
