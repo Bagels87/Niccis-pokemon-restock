@@ -136,7 +136,7 @@ jobs:
           git diff -- data/products.json
 
           echo "===== STAGING DATA FILES ====="
-          git add -v data/products.json data/msrp-database.json data/pc-queue-history.json data/reddit-seen.json
+          git add -v data/products.json data/msrp-database.json data/pc-queue-history.json data/reddit-seen.json data/costco-alerts.json
 
           echo "===== AFTER STAGING ====="
           git status --short
