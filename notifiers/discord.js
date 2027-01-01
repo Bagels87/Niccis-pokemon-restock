@@ -1,561 +1,455 @@
 
-/**
- * Discord webhook notifier.
- *
- * Features:
- * - Individual Discord channels for each retailer.
- * - Optional copy of all retailer alerts to a general community channel.
- * - Reddit/community alerts routed separately.
- * - Product embeds grouped by retailer, up to 10 per message.
- * - Rate-limit handling and retries.
- * - MSRP comparisons and restock indicators.
- * - Pokemon Center queue alerts.
- */
-
 const axios = require('axios');
 const config = require('../config');
-
-// ── Constants ────────────────────────────────────────────────────────────────
 
 const MAX_RETRIES = 3;
 const EMBEDS_PER_MSG = 10;
 
-const RETAILER_COLORS = {
-  target: 0xcc0000,
-  walmart: 0x0071ce,
-  bestbuy: 0xffe000,
-  amazon: 0xff9900,
-  gamestop: 0xe31837,
-  barnesandnoble: 0x1d6b3d,
-  pokemoncenter: 0xff0000,
-  reddit: 0xff4500,
-  community: 0x9b59b6,
+const COLORS = {
+  target: 0xCC0000,
+  walmart: 0x0071CE,
+  bestbuy: 0x0046BE,
+  amazon: 0xFF9900,
+  gamestop: 0xE31837,
+  barnesandnoble: 0x5B4636,
+  pokemoncenter: 0xE3350D,
+  reddit: 0xFF4500,
+  community: 0x5865F2,
 };
 
-const RETAILER_ICONS = {
-  target: 'https://corporate.target.com/images/logo/Target_Bullseye_Logo.png',
-  walmart: 'https://i5.walmartimages.com/dfw/4ff9c6c9-d8b6/k2-_7a3.image.75x75.jpg',
-  bestbuy: 'https://pisces.bbystatic.com/image2/BestBuy_US/images/logos/BestBuy_Logo_2020.png',
-  amazon: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Amazon_logo.svg/320px-Amazon_logo.svg.png',
-  gamestop: 'https://www.gamestop.com/on/demandware.static/Sites-gamestop-us-Site/-/default/dwbf2ed3c5/images/gamestop-logo.png',
-  barnesandnoble: 'https://www.barnesandnoble.com/favicon.ico',
-  pokemoncenter: 'https://www.pokemoncenter.com/favicon.ico',
-  reddit: 'https://www.redditstatic.com/desktop2x/img/favicon/favicon-96x96.png',
+const ICONS = {
+  target: '🎯',
+  walmart: '🛒',
+  bestbuy: '🔵',
+  amazon: '📦',
+  gamestop: '🎮',
+  barnesandnoble: '📚',
+  pokemoncenter: '⚡',
+  reddit: '💬',
+  community: '📢',
 };
 
-const RESTOCK_COLOR = 0x57f287;
-
-const STOCK_LABEL = {
-  in_stock: '✅ In Stock',
-  out_of_stock: '❌ Out of Stock',
-  pre_order: '🔜 Pre-Order',
+const RETAILER_NAMES = {
+  target: 'Target',
+  walmart: 'Walmart',
+  bestbuy: 'Best Buy',
+  amazon: 'Amazon',
+  gamestop: 'GameStop',
+  barnesandnoble: 'Barnes & Noble',
+  pokemoncenter: 'Pokémon Center',
+  reddit: 'Reddit',
 };
 
-// ── HTTP ─────────────────────────────────────────────────────────────────────
+// Convert relative retailer URLs into valid absolute URLs.
+// Discord embed URLs must be valid HTTP or HTTPS URLs.
+function normalizeProductUrl(url, retailer) {
+  if (!url || typeof url !== 'string') return undefined;
 
-async function postWebhook(url, payload, attempt = 1) {
-  if (!url) return false;
+  const domains = {
+    target: 'https://www.target.com',
+    walmart: 'https://www.walmart.com',
+    bestbuy: 'https://www.bestbuy.com',
+    amazon: 'https://www.amazon.com',
+    gamestop: 'https://www.gamestop.com',
+    barnesandnoble: 'https://www.barnesandnoble.com',
+    pokemoncenter: 'https://www.pokemoncenter.com',
+  };
 
   try {
-    await axios.post(url, payload, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 15000,
-    });
+    const parsed = new URL(url, domains[retailer]);
 
-    return true;
-
-  } catch (err) {
-    const status = err.response?.status;
-
-    if (status === 429) {
-      const retryAfter = parseFloat(err.response.headers['retry-after'] ?? '2');
-      const delayMs = Math.ceil(retryAfter * 1000) + 200;
-
-      console.warn(
-        `[Discord] Rate limited — waiting ${(delayMs / 1000).toFixed(1)}s (attempt ${attempt}/${MAX_RETRIES})`
-      );
-
-      if (attempt < MAX_RETRIES) {
-        await sleep(delayMs);
-        return postWebhook(url, payload, attempt + 1);
-      }
-
-      console.error('[Discord] Rate limit retries exhausted');
-      return false;
+    if (!['https:', 'http:'].includes(parsed.protocol)) {
+      return undefined;
     }
 
-    if (status === 400) {
-      console.error(
-        `[Discord] 400 Bad Request: ${JSON.stringify(err.response?.data)}`
-      );
-      return false;
-    }
-
-    const retryable =
-      !status ||
-      status >= 500 ||
-      err.code === 'ECONNRESET' ||
-      err.code === 'ETIMEDOUT';
-
-    if (retryable && attempt < MAX_RETRIES) {
-      const delay = attempt * 2000;
-
-      console.warn(
-        `[Discord] Attempt ${attempt} failed (${err.message}) — retrying in ${delay / 1000}s`
-      );
-
-      await sleep(delay);
-      return postWebhook(url, payload, attempt + 1);
-    }
-
-    console.error(`[Discord] Failed to send: ${err.message}`);
-    return false;
+    return parsed.href;
+  } catch {
+    return undefined;
   }
 }
 
-// ── Webhook routing ──────────────────────────────────────────────────────────
+function safeString(value, fallback = 'N/A') {
+  if (value === null || value === undefined || value === '') {
+    return fallback;
+  }
+
+  return String(value);
+}
 
 function getRetailerWebhook(retailer) {
-  const webhooks = {
-    target: config.discord.webhookTarget,
-    walmart: config.discord.webhookWalmart,
-    bestbuy: config.discord.webhookBestBuy,
-    amazon: config.discord.webhookAmazon,
-    gamestop: config.discord.webhookGameStop,
-    barnesandnoble: config.discord.webhookBarnesAndNoble,
-    pokemoncenter: config.discord.webhookPokemonCenter,
+  const discord = config.discord || {};
+
+  const webhookMap = {
+    target: discord.webhookTarget,
+    walmart: discord.webhookWalmart,
+    bestbuy: discord.webhookBestBuy,
+    amazon: discord.webhookAmazon,
+    gamestop: discord.webhookGameStop,
+    barnesandnoble: discord.webhookBarnesAndNoble,
+    pokemoncenter: discord.webhookPokemonCenter,
   };
 
   return (
-    webhooks[retailer] ||
-    config.discord.webhookUrl ||
-    config.discord.communityWebhookUrl ||
+    webhookMap[retailer] ||
+    discord.webhookUrl ||
+    discord.communityWebhookUrl ||
     ''
   );
 }
 
-// ── Embed builders ───────────────────────────────────────────────────────────
-
 function buildMsrpField(product) {
-  if (!product.msrp) {
-    return {
-      name: 'MSRP',
-      value: 'No match on Pokemon Center',
-      inline: false,
-    };
+  if (!product || product.msrp === undefined || product.msrp === null) {
+    return null;
   }
 
-  const { msrp, msrpFormatted } = product.msrp;
-  const retailerNum = product.priceNumeric;
+  const price = Number(product.price);
+  const msrp = Number(product.msrp);
 
-  let label = `MSRP: ${msrpFormatted}`;
-
-  if (retailerNum != null && msrp > 0) {
-    const diff = retailerNum - msrp;
-    const pct = Math.round((diff / msrp) * 100);
-    const sign = pct > 0 ? '+' : '';
-    const color = pct > 0 ? '🔴' : pct < 0 ? '🟢' : '⚪';
-
-    label += ` ${color} (${sign}${pct}%)`;
+  if (!Number.isFinite(msrp) || msrp <= 0) {
+    return null;
   }
 
-  return { name: 'MSRP', value: label, inline: false };
+  let comparison = '';
+
+  if (Number.isFinite(price)) {
+    if (price < msrp) {
+      comparison = ' 🟢 Below MSRP';
+    } else if (price > msrp) {
+      comparison = ' 🔴 Above MSRP';
+    } else {
+      comparison = ' 🟡 At MSRP';
+    }
+  }
+
+  return {
+    name: 'MSRP',
+    value: `$${msrp.toFixed(2)}${comparison}`,
+    inline: true,
+  };
 }
 
 function buildEmbed(product, retailer) {
-  const isCommunity = product.changeType === 'community_alert';
-  const isRestock = product.changeType === 'restock';
+  const isCommunity = retailer === 'reddit';
+  const retailerName = RETAILER_NAMES[retailer] || retailer || 'Pokémon TCG';
+  const icon = ICONS[retailer] || '🃏';
 
-  const color = isRestock
-    ? RESTOCK_COLOR
-    : isCommunity
-      ? (RETAILER_COLORS[retailer] ?? 0x9b59b6)
-      : (RETAILER_COLORS[retailer] ?? 0x7289da);
+  const fields = [];
 
-  if (isCommunity) {
-    const fields = [];
-
-    if (product.retailers?.length) {
-      fields.push({
-        name: 'Retailer(s)',
-        value: product.retailers.join(', '),
-        inline: true,
-      });
-    } else if (product.retailerHint) {
-      fields.push({
-        name: 'Retailer',
-        value: product.retailerHint,
-        inline: true,
-      });
-    }
-
-    if (product.price && product.price !== 'N/A') {
-      fields.push({ name: 'Price', value: product.price, inline: true });
-    }
-
-    if (product.subreddit) {
-      fields.push({
-        name: 'Source',
-        value: `r/${product.subreddit}`,
-        inline: true,
-      });
-    }
-
-    if (product.redditUrl && product.url !== product.redditUrl) {
-      fields.push({
-        name: 'Reddit Post',
-        value: product.redditUrl,
-        inline: false,
-      });
-    }
-
-    return {
-      title: truncate(`👥 ${product.name}`, 256),
-      url: product.url ?? undefined,
-      color,
-      fields,
-      thumbnail: RETAILER_ICONS[retailer]
-        ? { url: RETAILER_ICONS[retailer] }
-        : undefined,
-      timestamp: new Date().toISOString(),
-      footer: { text: 'Pokemon TCG Monitor · Community Alert' },
-    };
-  }
-
-  const retailerName = config.retailers[retailer]?.name ?? retailer;
-
-  const fields = [
-    { name: 'Price', value: product.price ?? 'N/A', inline: true },
-    {
-      name: 'Status',
-      value: STOCK_LABEL[product.stockStatus] ?? '✅ In Stock',
-      inline: true,
-    },
-    { name: 'Retailer', value: retailerName, inline: true },
-    buildMsrpField(product),
-  ];
-
-  if (isRestock && product.previousStockStatus) {
+  if (product.price !== undefined && product.price !== null) {
     fields.push({
-      name: 'Was',
-      value: STOCK_LABEL[product.previousStockStatus] ?? product.previousStockStatus,
+      name: 'Price',
+      value: `$${safeString(product.price)}`,
       inline: true,
     });
+  }
+
+  const msrpField = buildMsrpField(product);
+
+  if (msrpField) {
+    fields.push(msrpField);
   }
 
   if (product.releaseDate) {
     fields.push({
       name: 'Release Date',
-      value: product.releaseDate,
+      value: safeString(product.releaseDate),
       inline: true,
     });
   }
 
-  const title = isRestock
-    ? `🔄 RESTOCK: ${product.name}`
-    : `🆕 ${product.name}`;
+  if (product.condition) {
+    fields.push({
+      name: 'Condition',
+      value: safeString(product.condition),
+      inline: true,
+    });
+  }
 
-  return {
-    title: truncate(title, 256),
-    url: product.url ?? undefined,
-    color,
-    fields,
-    thumbnail: RETAILER_ICONS[retailer]
-      ? { url: RETAILER_ICONS[retailer] }
-      : undefined,
+  const embed = {
+    title: safeString(
+      product.title || product.name,
+      'Pokémon TCG Product'
+    ).slice(0, 256),
+
+    description: safeString(
+      product.description,
+      isCommunity ? 'Community alert' : 'New Pokémon TCG listing detected.'
+    ).slice(0, 4096),
+
+    color: COLORS[retailer] || COLORS.community,
+
+    url: normalizeProductUrl(
+      product.url,
+      retailer
+    ),
+
+    fields: fields.slice(0, 25),
+
     timestamp: new Date().toISOString(),
-    footer: { text: 'Pokemon TCG Monitor' },
+
+    footer: {
+      text: isCommunity
+        ? 'Pokémon TCG Community Alert'
+        : `${icon} ${retailerName} Restock Monitor`,
+    },
   };
+
+  if (product.image || product.thumbnail) {
+    const imageUrl = product.image || product.thumbnail;
+
+    try {
+      const parsedImageUrl = new URL(imageUrl);
+
+      if (['https:', 'http:'].includes(parsedImageUrl.protocol)) {
+        embed.thumbnail = { url: parsedImageUrl.href };
+      }
+    } catch {
+      // Ignore invalid image URLs.
+    }
+  }
+
+  return embed;
 }
 
-// ── Main export ──────────────────────────────────────────────────────────────
+async function postWebhook(url, payload, attempt = 1) {
+  if (!url) {
+    console.error('[Discord] No webhook URL configured.');
+    return false;
+  }
 
-async function sendDiscordNotification(products) {
-  if (!products.length) return { sent: 0, failed: 0 };
+  try {
+    await axios.post(url, payload, {
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      timeout: 15000,
+    });
 
-  const communityWebhookUrl = config.discord.communityWebhookUrl;
-  const COMMUNITY_RETAILERS = new Set(['reddit', 'community']);
+    return true;
+  } catch (error) {
+    const status = error.response?.status;
+    const responseData = error.response?.data;
 
-  const retailerProducts = products.filter(
-    p => !COMMUNITY_RETAILERS.has(p.retailer)
-  );
+    console.error(
+      `[Discord] Webhook error (attempt ${attempt}/${MAX_RETRIES}):`,
+      status || error.message
+    );
 
-  const communityProducts = products.filter(
-    p => COMMUNITY_RETAILERS.has(p.retailer)
-  );
+    if (responseData) {
+      console.error(
+        '[Discord] Response:',
+        JSON.stringify(responseData)
+      );
+    }
+
+    if (status === 429 && attempt < MAX_RETRIES) {
+      const retryAfter =
+        Number(error.response?.headers?.['retry-after']) ||
+        Number(responseData?.retry_after) ||
+        2;
+
+      const delay = Math.max(1, retryAfter) * 1000;
+
+      console.log(`[Discord] Rate limited. Retrying in ${delay}ms.`);
+
+      await new Promise(resolve => setTimeout(resolve, delay));
+
+      return postWebhook(url, payload, attempt + 1);
+    }
+
+    if ((!status || status >= 500) && attempt < MAX_RETRIES) {
+      const delay = attempt * 2000;
+
+      console.log(`[Discord] Retrying in ${delay}ms.`);
+
+      await new Promise(resolve => setTimeout(resolve, delay));
+
+      return postWebhook(url, payload, attempt + 1);
+    }
+
+    return false;
+  }
+}
+
+async function sendToWebhook(url, products, retailer) {
+  if (!url || !products.length) {
+    return { sent: 0, failed: 0 };
+  }
 
   let sent = 0;
   let failed = 0;
 
-  // Route Reddit/community alerts.
-  if (communityProducts.length) {
-    const target = communityWebhookUrl || config.discord.webhookUrl;
+  for (let i = 0; i < products.length; i += EMBEDS_PER_MSG) {
+    const batch = products.slice(i, i + EMBEDS_PER_MSG);
 
-    if (target) {
-      const result = await sendToWebhook(
-        communityProducts,
-        target,
-        { isCommunity: true }
-      );
+    const embeds = batch.map(product =>
+      buildEmbed(product, retailer)
+    );
 
-      sent += result.sent;
-      failed += result.failed;
+    const success = await postWebhook(url, {
+      embeds,
+    });
+
+    if (success) {
+      sent += batch.length;
     } else {
-      console.warn('[Discord] No webhook configured for community alerts.');
-      failed += communityProducts.length;
+      failed += batch.length;
     }
   }
 
-  // Group retailer products.
-  const byRetailer = new Map();
+  return { sent, failed };
+}
 
-  for (const product of retailerProducts) {
-    const retailer = String(product.retailer || 'unknown').toLowerCase();
-
-    if (!byRetailer.has(retailer)) {
-      byRetailer.set(retailer, []);
-    }
-
-    byRetailer.get(retailer).push(product);
+async function sendDiscordNotification(products) {
+  if (!Array.isArray(products) || products.length === 0) {
+    return { sent: 0, failed: 0 };
   }
 
-  // Send each retailer group to its own webhook.
-  for (const [retailer, group] of byRetailer) {
-    const retailerWebhook = getRetailerWebhook(retailer);
+  const discord = config.discord || {};
 
-    if (!retailerWebhook) {
-      console.warn(`[Discord] No webhook configured for ${retailer}.`);
-      failed += group.length;
+  const retailerGroups = {};
+  const communityProducts = [];
+
+  for (const product of products) {
+    const retailer = String(
+      product.retailer || product.source || 'community'
+    ).toLowerCase();
+
+    if (retailer === 'reddit' || product.type === 'community') {
+      communityProducts.push(product);
       continue;
     }
 
-    const result = await sendToWebhook(
-      group,
-      retailerWebhook,
-      { isCommunity: false }
-    );
+    if (!retailerGroups[retailer]) {
+      retailerGroups[retailer] = [];
+    }
 
-    sent += result.sent;
-    failed += result.failed;
+    retailerGroups[retailer].push(product);
+  }
 
-    // Copy retailer alerts to the general channel.
-    if (
-      communityWebhookUrl &&
-      communityWebhookUrl !== retailerWebhook
-    ) {
-      const copyResult = await sendToWebhook(
-        group,
-        communityWebhookUrl,
-        { isCommunity: false }
+  let totalSent = 0;
+  let totalFailed = 0;
+
+  // Send retailer alerts to their individual channels.
+  for (const [retailer, retailerProducts] of Object.entries(retailerGroups)) {
+    const webhook = getRetailerWebhook(retailer);
+
+    if (!webhook) {
+      console.warn(
+        `[Discord] No webhook configured for ${retailer}.`
       );
 
-      if (copyResult.failed) {
+      totalFailed += retailerProducts.length;
+      continue;
+    }
+
+    console.log(
+      `[Discord] Sending ${retailerProducts.length} product(s) to ${retailer}.`
+    );
+
+    const result = await sendToWebhook(
+      webhook,
+      retailerProducts,
+      retailer
+    );
+
+    totalSent += result.sent;
+    totalFailed += result.failed;
+
+    // Also copy retailer alerts to the general community channel.
+    // Avoid sending twice if both webhook settings point to the same URL.
+    const communityWebhook = discord.communityWebhookUrl;
+
+    if (communityWebhook && communityWebhook !== webhook) {
+      const communityResult = await sendToWebhook(
+        communityWebhook,
+        retailerProducts,
+        'community'
+      );
+
+      // Community copies do not count as additional product deliveries
+      // in the main sent/failed totals.
+      if (communityResult.failed > 0) {
         console.warn(
-          `[Discord] ${copyResult.failed} general-channel copies failed for ${retailer}.`
+          `[Discord] ${communityResult.failed} community copy/copies failed.`
         );
       }
     }
   }
 
-  return { sent, failed };
-}
+  // Send Reddit/community alerts separately.
+  if (communityProducts.length > 0) {
+    const communityWebhook =
+      discord.communityWebhookUrl ||
+      discord.webhookUrl;
 
-// ── Send grouped products to a webhook ────────────────────────────────────────
+    if (communityWebhook) {
+      const result = await sendToWebhook(
+        communityWebhook,
+        communityProducts,
+        'reddit'
+      );
 
-async function sendToWebhook(products, webhookUrl, { isCommunity }) {
-  const byRetailer = new Map();
-
-  for (const product of products) {
-    const retailer = product.retailer ?? 'unknown';
-
-    if (!byRetailer.has(retailer)) {
-      byRetailer.set(retailer, []);
-    }
-
-    byRetailer.get(retailer).push(product);
-  }
-
-  let sent = 0;
-  let failed = 0;
-
-  for (const [retailer, group] of byRetailer) {
-    const retailerName = isCommunity
-      ? (retailer === 'reddit' ? 'Reddit' : 'Community')
-      : (config.retailers[retailer]?.name ?? retailer);
-
-    const newCount = group.filter(p => p.changeType !== 'restock').length;
-    const restockCount = group.filter(p => p.changeType === 'restock').length;
-
-    const parts = [];
-
-    if (newCount) parts.push(`🆕 **${newCount}** new`);
-    if (restockCount) parts.push(`🔄 **${restockCount}** restocked`);
-
-    const headline = isCommunity
-      ? `👥 **${group.length}** community restock signal${group.length === 1 ? '' : 's'} from **${retailerName}**`
-      : `🃏 ${parts.join(' + ')} Pokemon TCG product${group.length === 1 ? '' : 's'} at **${retailerName}**!`;
-
-    const batches = chunk(group, EMBEDS_PER_MSG);
-
-    for (let i = 0; i < batches.length; i++) {
-      const batch = batches[i];
-      const embeds = batch.map(p => buildEmbed(p, retailer));
-
-      const mention = config.discord.mention
-        ? `${config.discord.mention} `
-        : '';
-
-      const payload = {
-        username: 'Pokemon TCG Monitor',
-        content: i === 0
-          ? `${mention}${headline}`
-          : `_(continued — page ${i + 1}/${batches.length})_`,
-        embeds,
-      };
-
-      const ok = await postWebhook(webhookUrl, payload);
-
-      if (ok) {
-        console.log(
-          `[Discord] Sent ${batch.length} embed(s) for ${retailerName} → ${isCommunity ? 'community channel' : 'webhook'} (batch ${i + 1}/${batches.length})`
-        );
-
-        sent += batch.length;
-      } else {
-        failed += batch.length;
-      }
-
-      if (i < batches.length - 1) {
-        await sleep(1500);
-      }
+      totalSent += result.sent;
+      totalFailed += result.failed;
+    } else {
+      console.warn('[Discord] No community webhook configured.');
+      totalFailed += communityProducts.length;
     }
   }
 
-  return { sent, failed };
+  console.log(
+    `[Discord] Finished: ${totalSent} sent, ${totalFailed} failed.`
+  );
+
+  return {
+    sent: totalSent,
+    failed: totalFailed,
+  };
 }
 
-// ── Queue alert ───────────────────────────────────────────────────────────────
+async function sendQueueAlert(event) {
+  const discord = config.discord || {};
 
-async function sendQueueAlert(queueEvent) {
-  const webhookUrl =
-    config.discord.webhookPokemonCenter ||
-    config.discord.webhookUrl ||
-    config.discord.communityWebhookUrl;
+  const webhook =
+    discord.webhookPokemonCenter ||
+    discord.webhookUrl ||
+    discord.communityWebhookUrl;
 
-  if (!webhookUrl) {
-    console.warn('[Discord] No webhook configured for Pokemon Center queue alerts.');
-    return { sent: false, error: null };
+  if (!webhook) {
+    console.error('[Discord] No webhook configured for queue alert.');
+    return false;
   }
-
-  const {
-    queueUrl,
-    position,
-    waitTime,
-    products: watchedProducts,
-    detectedAt,
-    detectionMethod,
-  } = queueEvent;
-
-  const fields = [];
-
-  if (position != null) {
-    fields.push({
-      name: 'Queue Position',
-      value: String(position),
-      inline: true,
-    });
-  }
-
-  if (waitTime) {
-    fields.push({
-      name: 'Est. Wait',
-      value: waitTime,
-      inline: true,
-    });
-  }
-
-  fields.push({
-    name: 'Detected via',
-    value: detectionMethod ?? 'unknown',
-    inline: true,
-  });
-
-  if (watchedProducts?.length) {
-    fields.push({
-      name: 'Likely Products',
-      value: watchedProducts.slice(0, 5).join('\n'),
-      inline: false,
-    });
-  }
-
-  fields.push({
-    name: 'Queue Link',
-    value: queueUrl ? `[Join Queue](${queueUrl})` : 'Check pokemoncenter.com',
-    inline: false,
-  });
 
   const embed = {
-    title: '🚨 POKEMON CENTER QUEUE IS LIVE',
-    description: 'A restock queue has been detected. Act fast — these sell out in minutes.',
-    color: 0xff0000,
-    fields,
-    timestamp: detectedAt ?? new Date().toISOString(),
-    footer: { text: 'Pokemon TCG Monitor · Queue Alert' },
+    title: '⚡ Pokémon Center Queue Alert',
+    description: safeString(
+      event.message || event.description,
+      'A Pokémon Center queue event was detected.'
+    ).slice(0, 4096),
+    color: COLORS.pokemoncenter,
+    timestamp: new Date().toISOString(),
+    footer: {
+      text: 'Pokémon TCG Restock Monitor',
+    },
   };
 
-  const mentionEveryone =
-    config.retailers?.pokemoncenter?.mentionEveryone ?? false;
-
-  const userMention = config.discord.mention
-    ? `${config.discord.mention} `
-    : '';
-
-  const payload = {
-    username: 'Pokemon TCG Monitor',
-    content: mentionEveryone
-      ? `${userMention}@here 🚨 **POKEMON CENTER QUEUE IS LIVE!**`
-      : `${userMention}🚨 **POKEMON CENTER QUEUE IS LIVE!**`,
+  const success = await postWebhook(webhook, {
     embeds: [embed],
-  };
+  });
 
-  const ok = await postWebhook(webhookUrl, payload);
-
-  // Also copy queue alerts to the general channel.
+  // Copy queue alert to community channel if it is a separate destination.
   if (
-    ok &&
-    config.discord.communityWebhookUrl &&
-    config.discord.communityWebhookUrl !== webhookUrl
+    success &&
+    discord.communityWebhookUrl &&
+    discord.communityWebhookUrl !== webhook
   ) {
-    await postWebhook(config.discord.communityWebhookUrl, payload);
+    await postWebhook(discord.communityWebhookUrl, {
+      embeds: [embed],
+    });
   }
 
-  if (ok) {
-    console.log('[Discord] Queue alert sent.');
-    return { sent: true, error: null };
-  }
-
-  return { sent: false, error: 'postWebhook returned false' };
-}
-
-// ── Utilities ────────────────────────────────────────────────────────────────
-
-function chunk(arr, size) {
-  const out = [];
-
-  for (let i = 0; i < arr.length; i += size) {
-    out.push(arr.slice(i, i + size));
-  }
-
-  return out;
-}
-
-function truncate(str, max) {
-  str = String(str ?? '');
-  return str.length > max ? str.slice(0, max - 1) + '…' : str;
-}
-
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return success;
 }
 
 module.exports = {
