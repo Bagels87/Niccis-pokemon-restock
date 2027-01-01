@@ -133,32 +133,51 @@ function getMsrpComparison(product) {
 }
 
 function buildMsrpField(product) {
-  const comparison = getMsrpComparison(product);
-
-  if (!comparison) {
-    if (product?.msrp === undefined || product?.msrp === null) {
-      return null;
-    }
-
-    const msrp = getNumericPrice(product.msrp);
-
-    if (msrp === null || msrp <= 0) {
-      return null;
-    }
-
+  if (
+    !product ||
+    product.msrp === undefined ||
+    product.msrp === null
+  ) {
     return {
       name: 'MSRP',
-      value: `$${msrp.toFixed(2)}`,
+      value: '❔ Unknown — no catalog match',
       inline: true,
     };
   }
 
+  const msrp = Number(String(product.msrp).replace(/[$,]/g, ''));
+
+  if (!Number.isFinite(msrp) || msrp <= 0) {
+    return {
+      name: 'MSRP',
+      value: '❔ Unknown — invalid MSRP data',
+      inline: true,
+    };
+  }
+
+  const price = Number(
+    String(product.price ?? '').replace(/[$,]/g, '')
+  );
+
+  let comparison = '';
+
+  if (!Number.isFinite(price)) {
+    comparison = '\nPrice unavailable for comparison';
+  } else if (Math.abs(price - msrp) < 0.005) {
+    comparison = '\n🟡 At MSRP';
+  } else if (price > msrp) {
+    comparison = `\n🔴 $${(price - msrp).toFixed(2)} over MSRP`;
+  } else {
+    comparison = `\n🟢 $${(msrp - price).toFixed(2)} under MSRP`;
+  }
+
   return {
     name: 'MSRP',
-    value: `$${comparison.msrp.toFixed(2)}`,
+    value: `$${msrp.toFixed(2)}${comparison}`,
     inline: true,
   };
 }
+
 
 function buildEmbed(product, retailer) {
   const isCommunity = retailer === 'reddit';
