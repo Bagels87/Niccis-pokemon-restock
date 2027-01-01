@@ -179,6 +179,7 @@ function buildMsrpField(product) {
 }
 
 
+
 function buildEmbed(product, retailer) {
   const isCommunity = retailer === 'reddit';
   const retailerName = RETAILER_NAMES[retailer] || retailer || 'Pokémon TCG';
@@ -247,6 +248,7 @@ function buildEmbed(product, retailer) {
     },
   };
 
+  // Small product thumbnail (not a large embed image).
   if (product.image || product.thumbnail) {
     const imageUrl = product.image || product.thumbnail;
 
@@ -254,7 +256,7 @@ function buildEmbed(product, retailer) {
       const parsedImageUrl = new URL(imageUrl);
 
       if (['https:', 'http:'].includes(parsedImageUrl.protocol)) {
-        embed.image = { url: parsedImageUrl.href };
+        embed.thumbnail = { url: parsedImageUrl.href };
       }
     } catch {
       // Ignore invalid image URLs.
@@ -263,6 +265,7 @@ function buildEmbed(product, retailer) {
 
   return embed;
 }
+
 
 function getRetailerWebhook(retailer) {
   const discord = config.discord || {};
