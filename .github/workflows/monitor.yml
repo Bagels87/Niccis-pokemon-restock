@@ -121,28 +121,36 @@ jobs:
           echo "===== TRACKED FILE CHECK ====="
           git ls-files data/products.json
 
+    
       - name: Commit updated data files
         if: ${{ github.event.inputs.dry_run != 'true' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add data/products.json data/msrp-database.json 2>/dev/null || true
+          echo "===== BEFORE STAGING ====="
+          git status --short
+          git diff -- data/products.json
+
+          echo "===== STAGING DATA FILES ====="
+          git add -v data/products.json data/msrp-database.json data/pc-queue-history.json data/reddit-seen.json
+
+          echo "===== AFTER STAGING ====="
+          git status --short
+          git diff --cached --stat
 
           if git diff --cached --quiet; then
-            echo "No data changes to commit."
+            echo "No staged changes found."
+            echo "===== UNSTAGED CHANGES ====="
+            git diff --stat
             exit 0
           fi
 
           git commit -m "chore: update monitor data [skip ci]"
 
-          for attempt in 1 2 3; do
-            git pull --rebase origin "${{ github.ref_name }}" &&
-            git push origin HEAD:"${{ github.ref_name }}" && break
+          git pull --rebase origin main
+          git push origin HEAD:main
 
-            echo "Push attempt $attempt failed - retrying in 10s..."
-            sleep 10
-          done
 
       - name: Write job summary
         if: always()
