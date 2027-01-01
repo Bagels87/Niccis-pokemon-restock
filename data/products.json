@@ -1,4 +1,62 @@
 {
   "version": 2,
-  "lastSaved": "2027-01-01T01:40:30.190Z"
+  "lastSaved": "2027-01-01T01:46:34.093Z",
+  "target": {},
+  "walmart": {
+    "walmart-20768900374": {
+      "id": "walmart-20768900374",
+      "retailer": "walmart",
+      "usItemId": "20768900374",
+      "name": "Pokemon TCG: Perfect Order Elite Trainer Box",
+      "brand": null,
+      "price": "$69.00",
+      "priceNumeric": 69,
+      "regularPrice": null,
+      "url": "https://www.walmart.com/ip/POKEMON-D7-ME3-PERFECT-ORDER-ELITE-TRAINER-BOX/20768900374",
+      "inStock": true,
+      "stockStatus": "in_stock",
+      "pickupStatus": null,
+      "releaseDate": null,
+      "firstSeen": "2027-01-01T01:46:33.815Z",
+      "lastSeen": "2027-01-01T01:46:33.815Z",
+      "lastStockStatus": "in_stock"
+    },
+    "walmart-20895014480": {
+      "id": "walmart-20895014480",
+      "retailer": "walmart",
+      "usItemId": "20895014480",
+      "name": "Pokemon Trading Card Game Quaquaval ex |Meowscarada ex Deluxe Battle Deck - Set of 2",
+      "brand": null,
+      "price": "$39.97",
+      "priceNumeric": 39.97,
+      "regularPrice": null,
+      "url": "https://www.walmart.com/ip/Pokemon-Trading-Card-Game-Quaquaval-ex-Meowscarada-ex-Deluxe-Battle-Deck-Set-of-2/20895014480",
+      "inStock": true,
+      "stockStatus": "in_stock",
+      "pickupStatus": null,
+      "releaseDate": null,
+      "firstSeen": "2027-01-01T01:46:33.815Z",
+      "lastSeen": "2027-01-01T01:46:33.815Z",
+      "lastStockStatus": "in_stock"
+    },
+    "walmart-20630770526": {
+      "id": "walmart-20630770526",
+      "retailer": "walmart",
+      "usItemId": "20630770526",
+      "name": "Pokemon Cynthia's Garchomp ex Premium Collection",
+      "brand": null,
+      "price": "$49.97",
+      "priceNumeric": 49.97,
+      "regularPrice": null,
+      "url": "https://www.walmart.com/ip/POKEMON-26-WM-D82-AE-CYNTHIAS-GARCHOMP-EX-PREMIUM-COLLECTION/20630770526",
+      "inStock": true,
+      "stockStatus": "in_stock",
+      "pickupStatus": null,
+      "releaseDate": null,
+      "firstSeen": "2027-01-01T01:46:33.815Z",
+      "lastSeen": "2027-01-01T01:46:33.815Z",
+      "lastStockStatus": "in_stock"
+    }
+  },
+  "gamestop": {}
 }
