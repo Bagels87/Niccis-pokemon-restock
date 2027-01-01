@@ -26,6 +26,7 @@ module.exports = {
     // Individual retailer Discord channels
     webhookTarget: process.env.DISCORD_WEBHOOK_TARGET || '',
     webhookWalmart: process.env.DISCORD_WEBHOOK_WALMART || '',
+    webhookCostco: process.env.DISCORD_WEBHOOK_COSTCO || '',
     webhookBestBuy: process.env.DISCORD_WEBHOOK_BESTBUY || '',
     webhookAmazon: process.env.DISCORD_WEBHOOK_AMAZON || '',
     webhookGameStop: process.env.DISCORD_WEBHOOK_GAMESTOP || '',
@@ -59,6 +60,12 @@ module.exports = {
       enabled: process.env.WALMART_ENABLED !== 'false',
       name: 'Walmart',
       color: 0x0071ce,
+      keywords,
+    },
+    costco: {
+      enabled: process.env.COSTCO_ENABLED === 'true',
+      name: 'Costco',
+      color: 0x005DAA,
       keywords,
     },
     bestbuy: {
