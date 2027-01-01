@@ -85,54 +85,77 @@ function formatPrice(value) {
   return cleaned ? `$${cleaned}` : null;
 }
 
-function getRetailerWebhook(retailer) {
-  const discord = config.discord || {};
+function getNumericPrice(value) {
+  const number = Number(String(value ?? '').replace(/[$,]/g, ''));
 
-  const webhookMap = {
-    target: discord.webhookTarget,
-    walmart: discord.webhookWalmart,
-    bestbuy: discord.webhookBestBuy,
-    amazon: discord.webhookAmazon,
-    gamestop: discord.webhookGameStop,
-    barnesandnoble: discord.webhookBarnesAndNoble,
-    pokemoncenter: discord.webhookPokemonCenter,
+  return Number.isFinite(number) ? number : null;
+}
+
+function getMsrpComparison(product) {
+  if (
+    !product ||
+    product.msrp === undefined ||
+    product.msrp === null
+  ) {
+    return null;
+  }
+
+  const price = getNumericPrice(product.price);
+  const msrp = getNumericPrice(product.msrp);
+
+  if (msrp === null || msrp <= 0 || price === null) {
+    return null;
+  }
+
+  const difference = Math.abs(price - msrp);
+
+  if (difference < 0.005) {
+    return {
+      text: '🟡 At MSRP',
+      msrp,
+      difference: 0,
+    };
+  }
+
+  if (price > msrp) {
+    return {
+      text: `🔴 $${difference.toFixed(2)} over MSRP`,
+      msrp,
+      difference,
+    };
+  }
+
+  return {
+    text: `🟢 $${difference.toFixed(2)} under MSRP`,
+    msrp,
+    difference,
   };
-
-  return (
-    webhookMap[retailer] ||
-    discord.webhookUrl ||
-    discord.communityWebhookUrl ||
-    ''
-  );
 }
 
 function buildMsrpField(product) {
-  if (!product || product.msrp === undefined || product.msrp === null) {
-    return null;
-  }
+  const comparison = getMsrpComparison(product);
 
-  const price = Number(String(product.price ?? '').replace(/[$,]/g, ''));
-  const msrp = Number(String(product.msrp).replace(/[$,]/g, ''));
-
-  if (!Number.isFinite(msrp) || msrp <= 0) {
-    return null;
-  }
-
-  let comparison = '';
-
-  if (Number.isFinite(price)) {
-    if (price < msrp) {
-      comparison = ' 🟢 Below MSRP';
-    } else if (price > msrp) {
-      comparison = ' 🔴 Above MSRP';
-    } else {
-      comparison = ' 🟡 At MSRP';
+  if (!comparison) {
+    if (product?.msrp === undefined || product?.msrp === null) {
+      return null;
     }
+
+    const msrp = getNumericPrice(product.msrp);
+
+    if (msrp === null || msrp <= 0) {
+      return null;
+    }
+
+    return {
+      name: 'MSRP',
+      value: `$${msrp.toFixed(2)}`,
+      inline: true,
+    };
   }
 
   return {
     name: 'MSRP',
-    value: `$${msrp.toFixed(2)}${comparison}`,
+    value: `$${comparison.msrp.toFixed(2)}`,
     inline: true,
   };
 }
@@ -146,9 +169,13 @@ function buildEmbed(product, retailer) {
   const formattedPrice = formatPrice(product.price);
 
   if (formattedPrice) {
+    const comparison = getMsrpComparison(product);
+
     fields.push({
       name: 'Price',
-      value: formattedPrice,
+      value: comparison
+        ? `${formattedPrice}\n${comparison.text}`
+        : formattedPrice,
       inline: true,
     });
   }
@@ -201,21 +228,42 @@ function buildEmbed(product, retailer) {
     },
   };
 
-if (product.image || product.thumbnail) {
-  const imageUrl = product.image || product.thumbnail;
+  if (product.image || product.thumbnail) {
+    const imageUrl = product.image || product.thumbnail;
 
-  try {
-    const parsedImageUrl = new URL(imageUrl);
+    try {
+      const parsedImageUrl = new URL(imageUrl);
 
-    if (['https:', 'http:'].includes(parsedImageUrl.protocol)) {
-      embed.image = { url: parsedImageUrl.href };
+      if (['https:', 'http:'].includes(parsedImageUrl.protocol)) {
+        embed.image = { url: parsedImageUrl.href };
+      }
+    } catch {
+      // Ignore invalid image URLs.
     }
-  } catch {
-    // Ignore invalid image URLs.
   }
-}
 
   return embed;
+}
+
+function getRetailerWebhook(retailer) {
+  const discord = config.discord || {};
+
+  const webhookMap = {
+    target: discord.webhookTarget,
+    walmart: discord.webhookWalmart,
+    bestbuy: discord.webhookBestBuy,
+    amazon: discord.webhookAmazon,
+    gamestop: discord.webhookGameStop,
+    barnesandnoble: discord.webhookBarnesAndNoble,
+    pokemoncenter: discord.webhookPokemonCenter,
+  };
+
+  return (
+    webhookMap[retailer] ||
+    discord.webhookUrl ||
+    discord.communityWebhookUrl ||
+    ''
+  );
 }
 
 async function postWebhook(url, payload, attempt = 1) {
