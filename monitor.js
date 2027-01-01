@@ -315,11 +315,35 @@ async function sendNotifications(toNotify, phaseNum, totalPhases, isDryRun) {
 
 // ── Phase 6: Save state ───────────────────────────────────────────────────────
 
-function persistState(state, phaseNum, totalPhases, isDryRun) {
+
+function persistState(state, phaseNum, totalPhases, isDryRun, scraperResults = []) {
   log.phase(phaseNum, totalPhases, `Save state${isDryRun ? '  [DRY RUN — skipped]' : ''}`);
 
   if (isDryRun) {
-    log.info(`State not written — dry-run mode keeps state ephemeral.`);
+    log.info('State not written — dry-run mode keeps state ephemeral.');
+    return;
+  }
+
+  // Protect existing product history if every enabled retailer returns zero products.
+  const successfulScrapes = scraperResults.filter(r => !r.error);
+  const totalScraped = successfulScrapes.reduce(
+    (sum, r) => sum + (r.products?.length || 0),
+    0
+  );
+
+  if (successfulScrapes.length > 0 && totalScraped === 0) {
+    log.warn(
+      'STATE SAVE BLOCKED — all successful retailer scrapes returned zero products. ' +
+      'Existing products.json will be preserved.'
+    );
+    return;
+  }
+
+  if (successfulScrapes.length === 0) {
+    log.warn(
+      'STATE SAVE BLOCKED — all retailer scrapers failed. ' +
+      'Existing products.json will be preserved.'
+    );
     return;
   }
 
@@ -328,8 +352,10 @@ function persistState(state, phaseNum, totalPhases, isDryRun) {
   const rows = stateMod.summarizeState(state);
   const total = rows.reduce((n, r) => n + r.total, 0);
   const inStock = rows.reduce((n, r) => n + r.inStock, 0);
+
   log.ok(`${config.dataFile}  (${total} products tracked, ${inStock} in-stock)`);
 }
+
 
 // ── Run summary ───────────────────────────────────────────────────────────────
 
@@ -441,7 +467,7 @@ log.ok(`[MSRP] Matched ${msrpMatches} of ${allFlagged.length} flagged products`)
   await sendNotifications(toNotify, ++phase, totalPhases, isDryRun);
 
   // [6] Save
-  persistState(state, ++phase, totalPhases, isDryRun);
+  persistState(state, ++phase, totalPhases, isDryRun, scraperResults);
 
   printSummary({ runStart, isDryRun, initMode: false, totalSeen, allNew, allRestocked });
 
