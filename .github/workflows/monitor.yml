@@ -114,6 +114,13 @@ jobs:
 
           node monitor.js $FLAGS
 
+          echo "===== PRODUCTS FILE AFTER MONITOR ====="
+          cat data/products.json
+          echo "===== GIT STATUS ====="
+          git status --short
+          echo "===== TRACKED FILE CHECK ====="
+          git ls-files data/products.json
+
       - name: Commit updated data files
         if: ${{ github.event.inputs.dry_run != 'true' }}
         run: |
