@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "lastSaved": "2027-01-02T00:04:26.770Z",
+  "lastSaved": "2027-01-02T02:08:28.476Z",
   "target": {
     "target-95120841": {
       "id": "target-95120841",
@@ -17,7 +17,7 @@
       "inStoreStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T20:54:09.895Z",
-      "lastSeen": "2027-01-02T00:04:26.770Z",
+      "lastSeen": "2027-01-02T02:08:28.475Z",
       "lastStockStatus": "in_stock"
     },
     "target-1012273139": {
@@ -35,7 +35,7 @@
       "inStoreStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T20:54:09.895Z",
-      "lastSeen": "2027-01-02T00:04:26.770Z",
+      "lastSeen": "2027-01-02T02:08:28.475Z",
       "lastStockStatus": "in_stock"
     },
     "target-1010824734": {
@@ -53,7 +53,7 @@
       "inStoreStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T20:54:09.895Z",
-      "lastSeen": "2027-01-02T00:04:26.770Z",
+      "lastSeen": "2027-01-02T02:08:28.475Z",
       "lastStockStatus": "out_of_stock"
     }
   },
@@ -74,7 +74,7 @@
       "pickupStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T05:24:06.988Z",
-      "lastSeen": "2027-01-02T00:04:26.770Z",
+      "lastSeen": "2027-01-02T02:08:28.475Z",
       "lastStockStatus": "in_stock"
     },
     "walmart-20895014480": {
@@ -93,7 +93,7 @@
       "pickupStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T05:24:06.988Z",
-      "lastSeen": "2027-01-02T00:04:26.770Z",
+      "lastSeen": "2027-01-02T02:08:28.475Z",
       "lastStockStatus": "in_stock"
     },
     "walmart-20630770526": {
@@ -112,8 +112,27 @@
       "pickupStatus": null,
       "releaseDate": null,
       "firstSeen": "2027-01-01T05:24:06.988Z",
-      "lastSeen": "2027-01-02T00:04:26.770Z",
+      "lastSeen": "2027-01-02T02:08:28.475Z",
       "lastStockStatus": "in_stock"
+    },
+    "walmart-1035833722": {
+      "id": "walmart-1035833722",
+      "retailer": "walmart",
+      "usItemId": "1035833722",
+      "name": "Pokemon Trading Card Game Scarlet & Violet 2 Paldea Evolved Booster Bundle 6 Booster Packs",
+      "brand": null,
+      "price": "$39.28",
+      "priceNumeric": 39.28,
+      "regularPrice": null,
+      "url": "https://www.walmart.com/ip/Pokemon-Trading-Card-Game-Scarlet-Violet-2-Paldea-Evolved-Booster-Bundle-6-Booster-Packs/1035833722",
+      "inStock": false,
+      "stockStatus": "out_of_stock",
+      "image": "https://i5.walmartimages.com/asr/0456fca5-dccf-4bce-baef-d3cf53d763aa.0b716894c73181c957500811883c847a.png?odnHeight=180&odnWidth=180&odnBg=FFFFFF",
+      "pickupStatus": null,
+      "releaseDate": null,
+      "firstSeen": "2027-01-02T02:08:28.475Z",
+      "lastSeen": "2027-01-02T02:08:28.475Z",
+      "lastStockStatus": "out_of_stock"
     }
   },
   "gamestop": {}
